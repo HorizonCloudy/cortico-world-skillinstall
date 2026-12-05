@@ -1,6 +1,6 @@
 # cortico-world-skillinstall
 
-**通用技能管理器**：来源不绑定任何厂商，从任意 git 仓 / 任意 https 直链 / 本机任意目录取一个 skill，先预览、再安装、可启用停用、可卸载、可追溯。
+**通用技能管理器**：从任意 git 仓 / 任意 https 直链 / 本机任意目录取一个 skill，先预览、再安装、可启用停用、可卸载、可追溯。
 
 Cortico World 扩展，`kind=world`，`api=6`。与 `cortico-world-skillhub` 解耦但可衔接：那边回答「有什么」，这边只负责「装什么、装在哪、怎么卸」——衔接方式是把那边查到的 `repo` 与 `path` 当参数传进来，本包不含任何厂商注册表。
 
