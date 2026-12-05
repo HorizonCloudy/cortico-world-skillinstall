@@ -1,0 +1,11 @@
+{
+  // 浏览器侧面板源码：只有这份配置带 DOM。主 tsconfig 把 src/webui 排除在外。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // 只换 lib：框架源码里有 node:crypto 引用，所以 node 类型仍然要留。
+    // 浏览器安全性靠「对 cortico/* 只 import type」保证，esbuild 打包时整条 import 被擦除。
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src/webui/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

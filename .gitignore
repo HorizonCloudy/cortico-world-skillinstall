@@ -1,0 +1,8 @@
+node_modules/
+*.log
+vitest.config.ts.timestamp-*.mjs
+
+# dist/ 故意不忽略：manifest 的 webUiClient 指向 dist/webui.js，
+# 而扩展包是整目录装进宿主 extensions/ 的（不是 npm install 进去的），
+# 少了浏览器产物，WebUI 里这块面板就显示「缺少产物」。
+# 改面板源码后跑 `pnpm build:webui` 重建，并把 dist/webui.js 一起提交。

@@ -1,0 +1,51 @@
+{
+  "name": "cortico-world-skillinstall",
+  "version": "0.7.0",
+  "type": "module",
+  "description": "Cortico World：通用技能管理器。从任意 git 仓 / 任意 https 直链 / 本机任意目录装 skill，默认只允许预览、不写入、不执行",
+  "license": "MIT",
+  "keywords": [
+    "cortico-world",
+    "cortico",
+    "skills",
+    "skill-manager"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.28.6",
+  "main": "./src/index.ts",
+  "cortico": {
+    "kind": "world",
+    "api": 6,
+    "displayName": "技能管理器",
+    "tags": [
+      "internet",
+      "internal-state",
+      "memory"
+    ],
+    "describe": "describe.json",
+    "webUiClient": "dist/webui.js"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "describe.json"
+  ],
+  "scripts": {
+    "build:webui": "esbuild src/webui/client.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/webui.js",
+    "build": "npm run build:webui",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "cortico": "^0.2.16",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

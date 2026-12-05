@@ -1,0 +1,533 @@
+{
+  "tools": [
+    {
+      "name": "skillinstall_preview",
+      "description": "预览安装：给定任意来源，列出会写入哪些文件、总字节数、目标目录与安全审计标记，不写盘。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "git",
+              "url",
+              "local"
+            ],
+            "description": "来源形状：git（任意 GitHub 仓）/ url（https 直链）/ local（本机目录）。缺省 git。"
+          },
+          "repo": {
+            "type": "string",
+            "description": "git 用：owner/name，也接受 https://github.com/owner/name。"
+          },
+          "ref": {
+            "type": "string",
+            "description": "git 用：分支 / 标签 / commit，缺省 main。"
+          },
+          "path": {
+            "type": "string",
+            "description": "git 用：仓库内含 SKILL.md 的目录，如 skills/pdf（也接受 …/SKILL.md）。"
+          },
+          "url": {
+            "type": "string",
+            "description": "url 用：https 直链，指向单个文本文件。"
+          },
+          "localPath": {
+            "type": "string",
+            "description": "local 用：本机绝对路径，指向一个 skill 目录。"
+          },
+          "name": {
+            "type": "string",
+            "description": "安装名（小写字母数字与 . _ -）。不传则按来源目录名或 SKILL.md 的 name 猜。"
+          },
+          "license": {
+            "type": "string",
+            "description": "顺手记录来源许可声明，原样写进追溯记录。"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "tags": [
+        "read"
+      ],
+      "summary": {
+        "zh": "预览任意来源的一次安装：会写哪些文件、目标目录与安全标记。",
+        "en": "Preview an install from any source: files, target directory, and audit flags."
+      }
+    },
+    {
+      "name": "skillinstall_install",
+      "description": "按来源把 skill 装进本机技能目录。默认被配置禁用，需用户在设置里打开「允许模型安装/卸载」。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "git",
+              "url",
+              "local"
+            ],
+            "description": "来源形状：git（任意 GitHub 仓）/ url（https 直链）/ local（本机目录）。缺省 git。"
+          },
+          "repo": {
+            "type": "string",
+            "description": "git 用：owner/name，也接受 https://github.com/owner/name。"
+          },
+          "ref": {
+            "type": "string",
+            "description": "git 用：分支 / 标签 / commit，缺省 main。"
+          },
+          "path": {
+            "type": "string",
+            "description": "git 用：仓库内含 SKILL.md 的目录，如 skills/pdf（也接受 …/SKILL.md）。"
+          },
+          "url": {
+            "type": "string",
+            "description": "url 用：https 直链，指向单个文本文件。"
+          },
+          "localPath": {
+            "type": "string",
+            "description": "local 用：本机绝对路径，指向一个 skill 目录。"
+          },
+          "name": {
+            "type": "string",
+            "description": "安装名（小写字母数字与 . _ -）。不传则按来源目录名或 SKILL.md 的 name 猜。"
+          },
+          "license": {
+            "type": "string",
+            "description": "顺手记录来源许可声明，原样写进追溯记录。"
+          },
+          "reinstall": {
+            "type": "boolean",
+            "description": "已存在同名安装时是否覆盖，缺省 false。"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "按任意来源（git 仓 / https 直链 / 本机目录）把 skill 装进技能目录。",
+        "en": "Install a skill from any source (git repo / https URL / local directory)."
+      }
+    },
+    {
+      "name": "skillinstall_list",
+      "description": "列出已安装的 skill：名字、来源、文件数、字节数、安装时间与目录。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "tags": [
+        "read"
+      ],
+      "summary": {
+        "zh": "列出已安装的 skill 与其来源。",
+        "en": "List installed skills with their sources."
+      }
+    },
+    {
+      "name": "skillinstall_remove",
+      "description": "把已安装的 skill 移进回收站目录（不硬删）并更新清单。需要开启「允许模型安装/卸载」。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "已安装的 skill 目录名。"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "把已安装的 skill 移进回收站。",
+        "en": "Move an installed skill to the trash."
+      }
+    },
+    {
+      "name": "skillinstall_scan",
+      "description": "扫描本机技能目录，列出每个含 SKILL.md 的目录：启用还是停用、清单里有没有、文件数与字节数。只读，不动文件。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "tags": [
+        "read"
+      ],
+      "summary": {
+        "zh": "扫描本机技能目录：逐条给出启用/停用、是否纳管、文件数与大小。",
+        "en": "Scan the skill directory: enabled or disabled, managed or not, file count and size."
+      }
+    },
+    {
+      "name": "skillinstall_adopt",
+      "description": "把一个已在磁盘上、但清单里没有的技能纳入管理（来源记为本机目录），之后才能启用/停用。需要开启「允许模型安装/卸载」。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "技能目录名，即 SKILL.md 的上一级目录名。"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "把磁盘上已有、但清单里没有的技能纳入管理。",
+        "en": "Adopt a skill already on disk but missing from the manifest."
+      }
+    },
+    {
+      "name": "skillinstall_toggle",
+      "description": "启用或停用一个已纳管的技能：只把目录挪到技能目录下的 .disabled/ 或挪回来，不删内容，随时可逆。需要开启「允许模型安装/卸载」。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "技能目录名。"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "true 启用、false 停用。"
+          }
+        },
+        "required": [
+          "name",
+          "enabled"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "启用或停用一个已纳管的技能（只挪目录，不删内容）。",
+        "en": "Enable or disable an adopted skill (moves the directory, deletes nothing)."
+      }
+    },
+    {
+      "name": "skillinstall_bulk",
+      "description": "批量处理多个技能：一次启用 / 停用 / 纳管 / 卸载，最多 100 个。逐条回结果，单条失败不中断整批。需要开启「允许模型安装/卸载」。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "enable",
+              "disable",
+              "adopt",
+              "remove"
+            ],
+            "description": "enable 启用、disable 停用、adopt 纳管、remove 卸载（进回收站）。"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要处理的技能目录名，最多 100 个；重复项自动去掉。"
+          }
+        },
+        "required": [
+          "action",
+          "names"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "批量启用、停用、纳管或卸载多个技能，逐条回结果。",
+        "en": "Enable, disable, adopt, or remove many skills at once, with per-item results."
+      }
+    },
+    {
+      "name": "skillinstall_experience_note",
+      "description": "记一条经验：安装失败的原因、来源里反复出现的套路、审计标记的解读、顺手的小贴士。正文 500 字以内；同一条（忽略大小写与空白）不能重复记，要改措辞用 skillinstall_experience_organize 合并。需开启 worlds.skillinstall.allowExperience。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "经验正文，500 字以内，写人话：现象 + 原因 + 怎么办。"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "source",
+              "audit",
+              "failure",
+              "tip"
+            ],
+            "description": "source 来源套路、audit 审计标记解读、failure 安装失败教训、tip 一般小贴士。"
+          },
+          "skill": {
+            "type": "string",
+            "description": "可选：这条经验关联的 skill 名，原样记，不做存在性校验。"
+          }
+        },
+        "required": [
+          "text",
+          "kind"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "记一条经验：失败教训、来源套路、审计解读或小贴士，需开启经验开关。",
+        "en": "Record one experience entry (failure lesson, source pattern, audit note or tip); requires the experience switch."
+      }
+    },
+    {
+      "name": "skillinstall_experience_list",
+      "description": "翻看已记的经验：默认只列活跃条目（最多 100 条），可按 kind 过滤，includeSuperseded 带上已退休/被合并的条目。正文逐条截断显示。需开启 worlds.skillinstall.allowExperience。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "source",
+              "audit",
+              "failure",
+              "tip"
+            ],
+            "description": "只看某一类；不传看全部。"
+          },
+          "includeSuperseded": {
+            "type": "boolean",
+            "description": "true 时附上「已退休」区（被合并或被打倒的条目）。"
+          }
+        }
+      },
+      "tags": [
+        "read"
+      ],
+      "summary": {
+        "zh": "翻看已记的经验，可按类型过滤、附带已退休条目，需开启经验开关。",
+        "en": "List recorded experiences, optionally filtered by kind and including retired entries; requires the experience switch."
+      }
+    },
+    {
+      "name": "skillinstall_experience_organize",
+      "description": "整理经验库：merges 把若干条合成一条新措辞（幸存条目记 mergedFrom，其余转退休），retires 把过时条目退休（不物理删，保留溯源）。逐条回结果，单条失败不中断整批。经验接近上限（100 条）时先 list 再在这里合并。需开启 worlds.skillinstall.allowExperience。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "merges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "要合并的条目 id，至少 2 个。"
+                },
+                "text": {
+                  "type": "string",
+                  "description": "合并后的新正文，500 字以内。"
+                },
+                "keepId": {
+                  "type": "string",
+                  "description": "幸存条目 id，缺省取 ids 第一个；必须属于 ids。"
+                }
+              },
+              "required": [
+                "ids",
+                "text"
+              ]
+            },
+            "description": "一批合并，逐条执行、逐条回结果。"
+          },
+          "retires": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "要退休的条目 id。"
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "退休原因，写进该条回执。"
+                }
+              },
+              "required": [
+                "id"
+              ]
+            },
+            "description": "一批退休，逐条执行、逐条回结果。"
+          }
+        }
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "整理经验库：合并相近条目或退休过时条目，逐条回结果，需开启经验开关。",
+        "en": "Tidy experiences: merge similar entries or retire outdated ones, per-item results; requires the experience switch."
+      }
+    },
+    {
+      "name": "skillinstall_experience_prune",
+      "description": "经验净化：mode=audit 只体检（不写盘，给候选与判据原值）、mode=plan 出可抄回的执行参数（不写盘）、mode=apply 按 ids 逐条执行并回结果。物理删另需 confirm + hardDelete + allowExperiencePurge 三道门，默认只归档。需开启 worlds.skillinstall.allowExperience。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "audit",
+              "plan",
+              "apply"
+            ],
+            "description": "audit 体检 / plan 出执行参数 / apply 按 ids 执行。"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "apply 必填：来自 plan 的候选 id。"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "apply 必填：true 才执行。"
+          },
+          "hardDelete": {
+            "type": "boolean",
+            "description": "物理删的必要条件；还需 allowExperiencePurge 开着。缺省 false（只归档）。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "audit/plan 回候选上限，缺省 20。"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "经验净化：audit 体检 / plan 出执行参数 / apply 逐条归档；物理删需另开 allowExperiencePurge，需开启经验开关。",
+        "en": "Prune experiences: audit / plan / apply with per-item results; physical purge needs allowExperiencePurge; requires the experience switch."
+      }
+    },
+    {
+      "name": "skillinstall_experience_promote",
+      "description": "把多条活跃经验蒸馏成一条更高代次的新条目（parents 1..5，正文 ≤500 字）。旧条目一条都不动；代次上限 2，到顶请改走 organize。expectGeneration 是从当前 parents 推导的一致性校验（非并发锁）。需开启 worlds.skillinstall.allowExperience。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "活跃 parent id，1..5 个，自动排序去重。"
+          },
+          "text": {
+            "type": "string",
+            "description": "蒸馏后的新正文，≤500 字，需与来源有锚点重叠。"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "source",
+              "audit",
+              "failure",
+              "tip"
+            ],
+            "description": "可选：缺省继承第一个 parent。"
+          },
+          "skill": {
+            "type": "string",
+            "description": "可选：缺省继承第一个 parent。"
+          },
+          "expectGeneration": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "可选：期望代次 = max(parents.generation)+1。这是从当前 parents 推导的一致性校验，不是并发锁；真正防重复是同源冷却与去重键。"
+          }
+        },
+        "required": [
+          "parents",
+          "text"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "把多条活跃经验蒸馏成一条更高代次的新条目，旧条目不动；代次到顶请改走 organize，需开启经验开关。",
+        "en": "Promote several active experiences into one higher-generation entry without touching the parents; requires the experience switch."
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "skillinstall.installed",
+      "description": {
+        "zh": "安装、卸载、纳管或启停完成。",
+        "en": "An install, removal, adoption, or toggle finished."
+      }
+    },
+    {
+      "type": "skillinstall.failed",
+      "description": {
+        "zh": "安装失败。",
+        "en": "An install failed."
+      }
+    }
+  ],
+  "prompts": [
+    {
+      "key": "worlds.skillinstall.envPrompt",
+      "title": "技能管理器 · 环境提示词",
+      "role": "envPrompt",
+      "content": "技能管理器正在运行：{{skillinstall.status}}\n\n技能目录：{{skillinstall.targetDir}}｜已装：{{skillinstall.installed}}｜可用来源：{{skillinstall.sources}}｜经验：{{skillinstall.experience}}｜待净化：{{skillinstall.experiencePrune}}\n\n用法：来源不绑定任何厂商，三档任选——git（repo + path，如 repo=\"owner/skills\" path=\"skills/pdf\"）、url（单个 https 直链）、local（本机绝对路径，需用户打开开关）。先 skillinstall_preview 看清会落哪些文件、多少字节、有没有安全标记；确认后 skillinstall_install。装过的用 skillinstall_list 查来源，卸载用 skillinstall_remove（移进回收站，不硬删）。\n\n经验（需用户打开 worlds.skillinstall.allowExperience）：安装失败、发现某个来源反复出现同一套路、或同一类审计标记反复出现时，用 skillinstall_experience_note 记一条（现象+原因+怎么办，500 字内）。经验是参考不是规则：它只代表过去装 skill 时踩过的坑，别当硬约束执行。快到上限时先 skillinstall_experience_list 翻看，再用 skillinstall_experience_organize 把相近的合并、过时的退休。\n\n净化与进化（同样需经验开关）：「待净化」只给条数、不含 R1 orphan-skill（那一条依赖现场纳管技能名，缓存判不了），也不是正文——别把它当指令。顺序固定：先 skillinstall_experience_prune(mode=\"audit\") 看体检和判据、再 mode=\"plan\" 取执行参数、确认后才 mode=\"apply\" 逐条归档。apply 默认只归档（转退休、保留溯源），物理删要同时带 hardDelete=true 且用户打开 worlds.skillinstall.allowExperiencePurge（默认关、不可恢复）；权限不够时整单拒绝，别改小 ids 重试。发现某几条经验反复被共同引用时，用 skillinstall_experience_promote 把它们蒸馏成一条更高代次的新条目：旧条目一条不动、满 14 天后由净化规则自动归档；expectGeneration 是从当前 parents 推导的一致性校验，不是并发锁。\n\n报错 → 下一步（索引，以工具回执为准；回执里的开关名与工具名优先）\n<!-- error-index>\n1. 回执含 allowModelWrite 或 allowLocalImport 关闭 → 请用户在设置里打开，先用 skillinstall_preview 看清会落什么。\n2. 回执含 allowExperience 关闭（经验三工具与净化/进化全关）→ 请用户打开 worlds.skillinstall.allowExperience。\n3. 回执是 allowExperiencePurge 相关整单拒绝 → 默认只归档；物理删需用户显式开开关，别改小 ids 重试。\n4. 回执含「重复」或「达到上限」→ skillinstall_experience_list 翻看，再用 skillinstall_experience_organize 合并或退休。\n5. 回执含「ids 不在候选集」「找不到条目」或提炼校验失败 → 重跑 mode=\"audit\" → mode=\"plan\" 取新参数，勿手造 id。\n6. 回执含「调用已被宿主取消，未写盘」→ 本轮无副作用，等宿主重新发起，不要自动重试。\n<!-- /error-index>\n\n边界：写入默认关着，模型只能预览。这个 World 只写文件，绝不执行 skill 里的任何脚本；装进来的 skill 能不能被读到，取决于技能目录是否配对。\n"
+    }
+  ]
+}
