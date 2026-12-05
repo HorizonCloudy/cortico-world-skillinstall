@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- 加插件头像：包内 `assets/icon.webp`（512×512 WebP，55,392 字节），`cortico.icon` 指向它，`files` 包含 `assets` 以随 npm 包发布。市场卡片与已装卡片从此显示头像，不再落默认标志。
+- 源图是 JPEG 1254×1254；`cortico.icon` 只接受 png/webp/svg，直接写 jpg 会被警告并忽略，故转成 WebP 并缩到 512×512（索引仓 512 KiB 体积闸内，余量 468,896 字节）。
+- 零功能变更：工具/事件/配置/面板/依赖一概不动，181 条测试仍全绿，describe.json 不变（describe 产物不含 icon 字段）。
+
 ## 0.7.0
 
 - **报错 → 下一步精简索引**：`src/ENV_PROMPT.md` 在「净化与进化」与「边界」之间新增一段 `error-index` 注释区块，6 条编号索引覆盖四类开关关闭（allowModelWrite / allowLocalImport、allowExperience、allowExperiencePurge）、重复或达到上限、ids 不在候选集或提炼校验失败、宿主取消；每条都指「看到什么回执 → 查哪个开关 / 调哪个工具」。

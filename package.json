@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-skillinstall",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "description": "Cortico World：通用技能管理器。从任意 git 仓 / 任意 https 直链 / 本机任意目录装 skill，默认只允许预览、不写入、不执行",
   "license": "MIT",
@@ -19,6 +19,7 @@
     "kind": "world",
     "api": 6,
     "displayName": "技能管理器",
+    "icon": "assets/icon.webp",
     "tags": [
       "internet",
       "internal-state",
@@ -30,6 +31,7 @@
   "files": [
     "src",
     "dist",
+    "assets",
     "README.md",
     "CHANGELOG.md",
     "describe.json"
