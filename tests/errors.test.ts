@@ -19,7 +19,7 @@ const text = readFileSync(ENV_PROMPT_PATH, 'utf8');
 const BLOCK_RE = /<!--\s*error-index\s*>([\s\S]*?)<!--\s*\/\s*error-index\s*>/;
 const errorIndexBlock = (): string => text.match(BLOCK_RE)?.[1] ?? '';
 
-/** 现有 envPromptVars 提供的全部键（world.ts envPromptVars / promptDocs.vars，本轮不改）。 */
+/** 现有 envPromptVars 提供的全部键（world.ts envPromptVars / promptDocs.vars）。 */
 const KNOWN_ENV_KEYS = new Set([
   'skillinstall.status',
   'skillinstall.targetDir',
@@ -28,6 +28,8 @@ const KNOWN_ENV_KEYS = new Set([
   'skillinstall.scan',
   'skillinstall.experience',
   'skillinstall.experiencePrune',
+  // v0.8.0 市场：只回开关状态与主机名，不含市场正文。
+  'skillinstall.market',
 ]);
 
 describe('ENV_PROMPT.md 报错 → 下一步精简索引（v0.7.0 · 红阶段）', () => {

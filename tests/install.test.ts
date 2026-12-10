@@ -171,6 +171,61 @@ describe('安装', () => {
     });
     expect(localResult.preview.source.kind).toBe('local');
   });
+
+  it('market 来源安装后清单往返不丢条目，溯源带 id / marketBase / marketHash', async () => {
+    const deps = createFakeInstallDeps({
+      market: {
+        download: {
+          'anthropics/skills/pdf': { files: [file('SKILL.md', SKILL_MD)], marketHash: 'a'.repeat(64) },
+        },
+      },
+    });
+    const c = ctx(deps);
+    const marketSpec: SourceSpec = {
+      kind: 'market',
+      id: 'anthropics/skills/pdf',
+      marketBase: 'https://skills.sh',
+    };
+    await applySkill(c, marketSpec, undefined, { ...CALL, reinstall: false });
+
+    // 关键：重新 load 一遍（任何后续操作都会 load→save），条目必须还在。
+    const manifest = await loadManifest(c);
+    expect(manifest.installed['pdf']?.source).toMatchObject({
+      kind: 'market',
+      id: 'anthropics/skills/pdf',
+      marketBase: 'https://skills.sh',
+      marketHash: 'a'.repeat(64),
+    });
+
+    const record = deps.files.get(norm(sourceRecordPath(DATA, 'pdf')));
+    expect(record).toContain('"kind": "market"');
+    expect(record).toContain('"id": "anthropics/skills/pdf"');
+    expect(record).toContain('"marketHash"');
+  });
+
+  it('未知来源 kind 的清单条目原样保留，不被静默删除', async () => {
+    const deps = createFakeInstallDeps({});
+    deps.files.set(
+      norm(`${DATA}/skillinstall-manifest.json`),
+      JSON.stringify({
+        version: 2,
+        installed: {
+          future: {
+            name: 'future',
+            source: { kind: 'future-kind', id: 'x/y/z' },
+            installedAt: '2026-12-01T12:00:00+08:00',
+            files: ['SKILL.md'],
+            bytes: 1,
+            targetDir: 'skills',
+            disabled: false,
+          },
+        },
+      }),
+    );
+    const manifest = await loadManifest(ctx(deps));
+    expect(manifest.installed['future']?.source.kind).toBe('future-kind');
+    expect((manifest.installed['future']?.source as { id?: string }).id).toBe('x/y/z');
+  });
 });
 
 describe('卸载', () => {

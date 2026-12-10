@@ -46,7 +46,7 @@ export function describeFinding(code: AuditFinding['code']): string {
     case 'ignore-instructions':
       return '正文里出现「忽略此前的指令」一类话术，可能试图改写你的行为';
     case 'pipe-to-shell':
-      return '正文里有下载即执行（curl | sh）之类命令';
+      return '正文里有把下载内容直接交给 shell 执行的命令';
     case 'base64-blob':
       return '正文里有大段 base64 或解码命令';
     case 'eval':

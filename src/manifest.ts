@@ -17,13 +17,17 @@ export function emptyManifest(): InstalledManifest {
   return { version: 2, installed: {} };
 }
 
+/**
+ * 清单里的来源记录。kind 只校验是字符串：清单可能来自更新版本，
+ * 未知 kind 原样保留（下次保存不丢条目），已知字段逐一保留。
+ */
 function parseSource(value: unknown): SourceRecord | null {
   if (!value || typeof value !== 'object') return null;
   const node = value as Record<string, unknown>;
   const kind = node.kind;
-  if (kind !== 'git' && kind !== 'url' && kind !== 'local') return null;
+  if (typeof kind !== 'string' || !kind) return null;
   const record: Record<string, unknown> = { kind };
-  for (const key of ['repo', 'ref', 'path', 'url', 'localPath', 'license', 'commit'] as const) {
+  for (const key of ['repo', 'ref', 'path', 'url', 'localPath', 'id', 'marketBase', 'license', 'commit', 'marketHash'] as const) {
     if (typeof node[key] === 'string') record[key] = node[key];
   }
   return record as unknown as SourceRecord;

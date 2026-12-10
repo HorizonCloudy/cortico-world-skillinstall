@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- **技能市场**：新增 `skillinstall_market_search`（只读）：按关键词搜 skills.sh 兼容市场，回 `id`（owner/repo/slug）、来源与安装量，单次最多 50 条。来源枚举加第四档 `market` + `id`，`skillinstall_preview` / `skillinstall_install` 直接可用；面板「技能管理器」加「技能市场」区（搜索、结果表、每行预览/安装），数据面 8 → 9 个方法（新增只读性质的 `market`，但仍只有 `state` 走 GET）。工具 13 → 14。
+- **协议**：搜索 `GET <marketBase>/api/search?q=&limit=`；快照 `GET <marketBase>/api/download/<owner>/<repo>/<slug>` → `{files,hash}`，转成 `FetchedSkill` 后走与 git 来源完全相同的预览/审计/中转目录/回收站管道，写闸 `allowModelWrite` 不绕过。新配置 `worlds.skillinstall.marketBase`（默认 `https://skills.sh`，`x-hot`，空=关闭）：只收 https，拒账号/查询/片段；`allowedHosts` 非空时主机必须在白名单内，每次请求现读配置。
+- **安全与边界**：id 恰三段并逐段校验（owner/repo 限 GitHub 名字形、slug 复用 SAFE_NAME，拒 `..` `%` `\` `?` `#` 盘符 UNC 控制字符），URL 用 `new URL` + 逐段 encode；下载体每个文件路径在预览前就过 `assertSafeRelPath`；搜索响应 ≤512 KiB、最多处理 500 条，下载响应 ≤4 MiB 流式读取，文件数与体积取 `maxFiles`/`maxBytes` 与硬上限的较小值，超限整单拒绝；搜索缓存只在内存（键=基址+词+条数，TTL 5 分钟，≤8 条，只存裁剪字段），失败回 stale 结果或人话错误。清单 `parseSource` 接受 market 并保留 `id`/`marketBase`/`marketHash`，未知 kind 原样保留不静默丢；`hash` 记为 `marketHash`：不透明指纹，**非完整性证明**。降级回 0.7.x 会丢市场清单条目，文件仍在磁盘，可 scan/adopt 找回。
+- **已知偏差（记录在案）**：`allowedHosts` 对 url 来源仍是 `create()` 时闭包捕获，热改不生效（既有行为，本版未改）；市场侧每次现读配置，两者行为不同，要完全一致需重启。市场下载 4 MiB 硬上限独立于 `maxBytes`。
+- **市场 API 非契约**：skills.sh 兼容端点是公开 HTTP 面，不是 Cortico 承诺的接口；适配层隔离字段，失败降级不阻断手输来源。
+- **验证**：测试 181 → 207 条（市场适配、id 校验、路径前置校验、响应上限、清单往返、未知 kind 保留、World 接线、stale 降级、面板管道）；`pnpm typecheck`、`pnpm build:webui` 通过；describe.json 由 Cortico 检出重生成。
+
 ## 0.7.1
 
 - 加插件头像：包内 `assets/icon.webp`（512×512 WebP，55,392 字节），`cortico.icon` 指向它，`files` 包含 `assets` 以随 npm 包发布。市场卡片与已装卡片从此显示头像，不再落默认标志。

@@ -7,6 +7,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { dirname } from 'node:path';
 import { fetchGit } from './fetch-git.ts';
 import { fetchUrl as fetchUrlRaw } from './fetch-url.ts';
+import { fetchMarket, searchMarket } from './market.ts';
 import { readLocal } from './read-local.ts';
 import type { FetchedSkill, FetchOpts, InstallDeps, LocalReadLimits, SourceSpec } from './types.ts';
 
@@ -31,6 +32,8 @@ export function createInstallDeps(options: RealDepsOptions = {}): InstallDeps {
       return fetchUrlRaw(spec, opts, limits);
     },
     readLocal: (spec, limits) => readLocal(spec, limits),
+    searchMarket: (base, query, limit, opts) => searchMarket(base, query, limit, opts),
+    fetchMarket: (spec, opts, limits) => fetchMarket(spec, opts, limits),
     mkdir: async (path) => {
       await mkdir(path, { recursive: true });
     },

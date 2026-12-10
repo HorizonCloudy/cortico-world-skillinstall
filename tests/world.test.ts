@@ -6,9 +6,9 @@ import type { ToolCallContext } from 'cortico/core/types.ts';
 import { dryMountWorld } from 'cortico/extensions/dry-mount.ts';
 import { SKILLINSTALL_DEFAULTS, type SkillinstallConfig } from '../src/config.ts';
 import { SKILLINSTALL } from '../src/definition.ts';
-import type { SkillFile } from '../src/types.ts';
+import type { MarketHit, SkillFile } from '../src/types.ts';
 import { SkillinstallWorld } from '../src/world.ts';
-import { createFakeInstallDeps, gitKey, norm } from './helpers/fake-deps.ts';
+import { createFakeInstallDeps, gitKey, norm, type FakeInstallOptions } from './helpers/fake-deps.ts';
 import { FakeHost } from './helpers/fake-host.ts';
 
 const CALL = {} as ToolCallContext;
@@ -24,12 +24,13 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(scratchDir, { recursive: true, force: true }));
 
-function makeWorld(overrides: Partial<SkillinstallConfig> = {}, withSource = true) {
+function makeWorld(overrides: Partial<SkillinstallConfig> = {}, withSource = true, extra: FakeInstallOptions = {}) {
   const cfg: SkillinstallConfig = { ...SKILLINSTALL_DEFAULTS(), enabled: true, ...overrides };
   const deps = createFakeInstallDeps({
     ...(withSource
       ? { git: { [gitKey('o/r', 'main', 'skills/pdf')]: FILES }, local: { 'C:/src/pdf': FILES } }
       : {}),
+    ...extra,
   });
   const world = new SkillinstallWorld({ cfg, timezone: 'Asia/Shanghai', dataDir: 'C:/data', botDir: 'C:/deploy', deps });
   return { world, deps, cfg };
@@ -45,7 +46,7 @@ describe('技能管理器 World', () => {
 
   // v0.6.0 契约同步：工具面由 11 个扩到 13 个（新增经验净化 / 进化两工具），本用例的完整清单随之补全，
   // 语义强度不变（顺序 + 全量 + 前缀合规）。与下方「tools() 从 8 个变 13 个」用例并存，保留历史锚点。
-  it('全部 13 个工具都在 skillinstall_ 前缀下', () => {
+  it('全部 14 个工具都在 skillinstall_ 前缀下', () => {
     const { world } = makeWorld();
     const names = world.tools().map((t) => t.name);
     expect(names).toEqual([
@@ -62,6 +63,7 @@ describe('技能管理器 World', () => {
       'skillinstall_experience_organize',
       'skillinstall_experience_prune',
       'skillinstall_experience_promote',
+      'skillinstall_market_search',
     ]);
     for (const name of names) expect(name).toMatch(/^skillinstall_/);
   });
@@ -366,12 +368,12 @@ describe('技能管理器 经验治理接线（v0.5.0 · 红阶段，world.ts �
   /** v0.6.0 追加的两个工具（净化 / 进化），同受 allowExperience 闸。 */
   const PRUNE_EVOLVE_TOOLS = ['skillinstall_experience_prune', 'skillinstall_experience_promote'];
 
-  it('tools() 从 8 个变 13 个：经验五工具在 skillinstall_ 前缀下', () => {
+  it('tools() 从 8 个变 14 个：经验五工具与市场工具在 skillinstall_ 前缀下', () => {
     const { world } = makeWorld();
     const names = world.tools().map((t) => t.name);
-    expect(names).toHaveLength(13);
-    for (const name of [...EXP_TOOLS, ...PRUNE_EVOLVE_TOOLS]) expect(names).toContain(name);
-    expect(new Set(names).size).toBe(13);
+    expect(names).toHaveLength(14);
+    for (const name of [...EXP_TOOLS, ...PRUNE_EVOLVE_TOOLS, 'skillinstall_market_search']) expect(names).toContain(name);
+    expect(new Set(names).size).toBe(14);
   });
 
   it('allowExperience 关着（默认）时经验三工具回引导回执、不抛', async () => {
@@ -423,5 +425,95 @@ describe('技能管理器 净化/进化接线（v0.6.0 · 红阶段，world.ts �
     const vars = world.envPromptVars();
     expect(Object.keys(vars)).toContain('skillinstall.experiencePrune');
     expect(vars['skillinstall.experiencePrune']).toMatch(/^\d+ 待净化$/);
+  });
+});
+
+describe('技能管理器 技能市场接线（v0.8.0）', () => {
+  const HITS: MarketHit[] = [
+    { id: 'anthropics/skills/pdf', source: 'anthropics/skills', skillId: 'pdf', name: 'pdf', installs: 248435 },
+  ];
+  const MARKET: FakeInstallOptions['market'] = {
+    search: { pdf: HITS },
+    download: { 'anthropics/skills/pdf': { files: FILES, marketHash: 'b'.repeat(64) } },
+  };
+
+  it('市场默认指向 skills.sh，envPromptVars 只给开关状态', async () => {
+    const { world } = makeWorld();
+    await world.start(new FakeHost());
+    expect(world.envPromptVars()['skillinstall.market']).toContain('skills.sh');
+
+    const { world: off } = makeWorld({ marketBase: '' });
+    await off.start(new FakeHost());
+    expect(off.envPromptVars()['skillinstall.market']).toBe('关');
+  });
+
+  it('market_search 走 deps，回 id 与安装提示', async () => {
+    const { world, deps } = makeWorld({}, true, { market: MARKET });
+    await world.start(new FakeHost());
+    const text = await tool(world, 'skillinstall_market_search')({ query: 'pdf' }, CALL);
+    expect(text).toContain('anthropics/skills/pdf');
+    expect(text).toContain('skillinstall_preview');
+    expect(deps.calls.marketSearch).toBe(1);
+  });
+
+  it('市场未配置或主机不在白名单时回人话、不联网', async () => {
+    const { world, deps } = makeWorld({ marketBase: '' }, true, { market: MARKET });
+    await world.start(new FakeHost());
+    expect(await tool(world, 'skillinstall_market_search')({ query: 'pdf' }, CALL)).toContain('未配置');
+    expect(deps.calls.marketSearch).toBe(0);
+
+    const { world: gated, deps: gatedDeps } = makeWorld({ allowedHosts: 'example.com' }, true, { market: MARKET });
+    await gated.start(new FakeHost());
+    expect(await tool(gated, 'skillinstall_market_search')({ query: 'pdf' }, CALL)).toContain('白名单');
+    expect(gatedDeps.calls.marketSearch).toBe(0);
+  });
+
+  it('搜索失败时回上次成功结果并标 stale', async () => {
+    const { world, deps } = makeWorld({}, true, { market: MARKET });
+    await world.start(new FakeHost());
+    await tool(world, 'skillinstall_market_search')({ query: 'pdf' }, CALL);
+
+    deps.searchMarket = async () => {
+      throw new Error('断网');
+    };
+    const text = await tool(world, 'skillinstall_market_search')({ query: 'pdf' }, CALL);
+    expect(text).toContain('上次');
+    expect(text).toContain('anthropics/skills/pdf');
+  });
+
+  it('没有缓存时失败给人话错误并指回手输来源', async () => {
+    const { world } = makeWorld({}, true, {});
+    await world.start(new FakeHost());
+    const text = await tool(world, 'skillinstall_market_search')({ query: 'pdf' }, CALL);
+    expect(text).toContain('市场搜索失败');
+    expect(text).toContain('git');
+  });
+
+  it('面板 market 方法回条目，市场草稿的预览与安装复用同一管道', async () => {
+    const { world } = makeWorld({ allowModelWrite: true }, true, { market: MARKET });
+    await world.start(new FakeHost());
+    const view = (await world.invoke('manage', 'market', [{ query: 'pdf' }])) as { entries: { id: string }[] };
+    expect(view.entries.map((entry) => entry.id)).toEqual(['anthropics/skills/pdf']);
+
+    const preview = (await world.invoke('manage', 'preview', [{ source: 'market', id: 'anthropics/skills/pdf' }])) as {
+      name: string;
+    };
+    expect(preview.name).toBe('pdf');
+
+    const applied = (await world.invoke('manage', 'install', [{ source: 'market', id: 'anthropics/skills/pdf' }])) as {
+      name: string;
+      state: { installed: { name: string }[] };
+    };
+    expect(applied.name).toBe('pdf');
+    expect(applied.state.installed.map((entry) => entry.name)).toEqual(['pdf']);
+  });
+
+  it('市场安装同样过 allowModelWrite 闸', async () => {
+    const { world, deps } = makeWorld({}, true, { market: MARKET });
+    await world.start(new FakeHost());
+    await expect(
+      world.invoke('manage', 'install', [{ source: 'market', id: 'anthropics/skills/pdf' }]),
+    ).rejects.toThrow('已被配置关闭');
+    expect(deps.calls.marketInstall).toBe(0);
   });
 });

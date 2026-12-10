@@ -64,18 +64,22 @@ export async function fetchSource(
   if (source.kind === 'git' && source.repo) return ctx.deps.fetchGit({ ...source, repo: source.repo }, opts, limits(ctx));
   if (source.kind === 'url' && source.url) return ctx.deps.fetchUrl({ ...source, url: source.url }, opts, limits(ctx));
   if (source.kind === 'local' && source.localPath) return ctx.deps.readLocal({ ...source, localPath: source.localPath }, limits(ctx));
+  if (source.kind === 'market' && source.id) return ctx.deps.fetchMarket({ ...source, id: source.id }, opts, limits(ctx));
   throw new Error(`来源不完整：${sourceLabel(toRecord(source))}`);
 }
 
-function toRecord(source: SourceSpec, commit?: string): SourceRecord {
+function toRecord(source: SourceSpec, fetched?: Pick<FetchedSkill, 'commit' | 'marketHash'>): SourceRecord {
   const record: Record<string, string> = { kind: source.kind };
   if (source.repo) record.repo = source.repo;
   if (source.ref) record.ref = source.ref;
   if (source.path) record.path = source.path;
   if (source.url) record.url = source.url;
   if (source.localPath) record.localPath = source.localPath;
+  if (source.id) record.id = source.id;
+  if (source.marketBase) record.marketBase = source.marketBase;
   if (source.license) record.license = source.license;
-  if (commit) record.commit = commit;
+  if (fetched?.commit) record.commit = fetched.commit;
+  if (fetched?.marketHash) record.marketHash = fetched.marketHash;
   return record as unknown as SourceRecord;
 }
 
@@ -99,7 +103,7 @@ export async function previewSkill(
 
   return {
     name,
-    source: toRecord(source, fetched.commit),
+    source: toRecord(source, fetched),
     files: fetched.files,
     bytes,
     targetDir,

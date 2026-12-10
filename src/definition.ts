@@ -70,6 +70,10 @@ export const SKILLINSTALL: WorldDefinition<SkillinstallConfig> = {
         zh: '把多条活跃经验蒸馏成一条更高代次的新条目，旧条目不动；代次到顶请改走 organize，需开启经验开关。',
         en: 'Promote several active experiences into one higher-generation entry without touching the parents; requires the experience switch.',
       },
+      skillinstall_market_search: {
+        zh: '搜索技能市场：按关键词找可安装的 skill，回 id、来源与安装量。',
+        en: 'Search the skill market: find installable skills by keyword with id, source and install count.',
+      },
     }),
     events: [
       { type: 'skillinstall.installed', description: { zh: '安装、卸载、纳管或启停完成。', en: 'An install, removal, adoption, or toggle finished.' } },

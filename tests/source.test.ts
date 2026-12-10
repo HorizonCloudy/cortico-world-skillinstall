@@ -37,8 +37,17 @@ describe('来源解析', () => {
     });
   });
 
+  it('market：id 必须是 owner/repo/slug 三段且逐段合法', () => {
+    expect(parseSource({ source: 'market', id: 'anthropics/skills/pdf' })).toEqual({
+      spec: { kind: 'market', id: 'anthropics/skills/pdf' },
+    });
+    for (const bad of ['', 'a/b', 'a/b/c/d', '../x/y', 'a/../y', 'a/b/PDF', 'a/b/x?y', 'a/b/%2e%2e', 'a/b/C:\\x', 'a/b/x y']) {
+      expect(parseSource({ source: 'market', id: bad })).toEqual({ error: expect.stringContaining('id') });
+    }
+  });
+
   it('未知形状被拒', () => {
-    expect(parseSource({ source: 'npm', name: 'x' })).toEqual({ error: expect.stringContaining('git / url / local') });
+    expect(parseSource({ source: 'npm', name: 'x' })).toEqual({ error: expect.stringContaining('git / url / local / market') });
   });
 });
 
@@ -52,11 +61,28 @@ describe('安装名推导', () => {
     expect(readFrontmatterName(files)).toBe('PDF Tools');
     expect(deriveName({ kind: 'git', repo: 'o/r', ref: 'main', path: 'a/b c' }, files)).toBe('pdf-tools');
   });
+
+  it('market 来源用 id 末段当安装名', () => {
+    expect(deriveName({ kind: 'market', id: 'anthropics/skills/pdf' }, [])).toBe('pdf');
+  });
 });
 
 describe('来源描述', () => {
   it('git 来源带 commit 与许可', () => {
     const label = sourceLabel({ kind: 'git', repo: 'o/r', ref: 'main', path: 'skills/pdf', commit: 'abcdef1234567', license: 'MIT' });
     expect(label).toBe('git o/r@main:skills/pdf｜commit abcdef123456｜许可 MIT');
+  });
+
+  it('market 来源带 id 与市场主机，不落成「本机 undefined」', () => {
+    expect(sourceLabel({ kind: 'market', id: 'anthropics/skills/pdf', marketBase: 'https://skills.sh' })).toBe(
+      '市场 anthropics/skills/pdf（skills.sh）',
+    );
+    expect(sourceLabel({ kind: 'market', id: 'a/b/c' })).toBe('市场 a/b/c');
+  });
+
+  it('未知 kind 也有可读描述', () => {
+    const label = sourceLabel({ kind: 'future-kind' as never, repo: 'o/r' });
+    expect(label).toContain('future-kind');
+    expect(label).not.toContain('undefined');
   });
 });

@@ -1,10 +1,15 @@
 /**
- * 假接缝：内存文件系统 + 脚本化的三类来源。
+ * 假接缝：内存文件系统 + 脚本化的四类来源。
  *
  * 所有路径在进出时归一成 `/`，测试与实现都不用关心 Windows 的反斜杠——
  * 被测代码本身仍然走 `node:path`，这里只负责让断言稳定。
  */
-import type { InstallDeps, SkillFile, SourceSpec } from '../../src/types.ts';
+import type { InstallDeps, MarketHit, SkillFile, SourceSpec } from '../../src/types.ts';
+
+export interface FakeMarketPayload {
+  files: SkillFile[];
+  marketHash?: string;
+}
 
 export interface FakeInstallOptions {
   now?: number;
@@ -14,6 +19,8 @@ export interface FakeInstallOptions {
   url?: Record<string, SkillFile[]>;
   /** localPath → 本机目录里的文件。 */
   local?: Record<string, SkillFile[]>;
+  /** query → 市场搜索结果；id → 市场下载快照。 */
+  market?: { search?: Record<string, MarketHit[]>; download?: Record<string, FakeMarketPayload> };
   /** 预置的磁盘文件。 */
   files?: Record<string, string>;
   /** 让 rename 抛 EXDEV，测跨卷兜底。 */
@@ -23,7 +30,7 @@ export interface FakeInstallOptions {
 export interface FakeInstallDeps extends InstallDeps {
   files: Map<string, string>;
   dirs: Set<string>;
-  calls: { git: number; url: number; local: number };
+  calls: { git: number; url: number; local: number; marketSearch: number; marketInstall: number };
 }
 
 export function norm(path: string): string {
@@ -46,7 +53,7 @@ export function createFakeInstallDeps(opts: FakeInstallOptions = {}): FakeInstal
   const deps: FakeInstallDeps = {
     files,
     dirs,
-    calls: { git: 0, url: 0, local: 0 },
+    calls: { git: 0, url: 0, local: 0, marketSearch: 0, marketInstall: 0 },
     now: () => opts.now ?? Date.parse('2026-12-01T12:00:00+08:00'),
 
     async fetchGit(spec: SourceSpec & { repo: string }) {
@@ -69,6 +76,24 @@ export function createFakeInstallDeps(opts: FakeInstallOptions = {}): FakeInstal
       const list = opts.local?.[spec.localPath];
       if (!list) throw new Error(`本机路径不存在：${spec.localPath}`);
       return { files: list, skipped: [] };
+    },
+
+    async searchMarket(base: string, query: string, limit: number) {
+      deps.calls.marketSearch += 1;
+      const hits = opts.market?.search?.[query];
+      if (!hits) throw new Error(`市场取不到：${base} q=${query}`);
+      return { hits: hits.slice(0, limit), dropped: 0 };
+    },
+
+    async fetchMarket(spec: SourceSpec & { id: string }) {
+      deps.calls.marketInstall += 1;
+      const payload = opts.market?.download?.[spec.id];
+      if (!payload) throw new Error(`市场没有这个条目：${spec.id}`);
+      return {
+        files: payload.files,
+        skipped: [],
+        ...(payload.marketHash ? { marketHash: payload.marketHash } : {}),
+      };
     },
 
     async mkdir(path: string) {

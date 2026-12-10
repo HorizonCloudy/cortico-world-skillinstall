@@ -1,11 +1,11 @@
 /**
  * 技能管理器的数据形状。
  *
- * 这里**没有厂商注册表**：来源是 git / url / local 三档任意值，
+ * 这里**没有厂商注册表**：来源是 git / url / local / market 四档任意值，
  * 与只读目录 World（skillhub）彻底解耦——那边负责「有什么」，这边负责「装什么」，靠参数衔接。
  */
 
-export type SourceKind = 'git' | 'url' | 'local';
+export type SourceKind = 'git' | 'url' | 'local' | 'market';
 
 export interface SourceSpec {
   readonly kind: SourceKind;
@@ -19,13 +19,19 @@ export interface SourceSpec {
   readonly url?: string;
   /** local：本机绝对路径，指向一个 skill 目录。 */
   readonly localPath?: string;
+  /** market：市场条目 id，`owner/repo/slug`。 */
+  readonly id?: string;
+  /** market：市场基址。由配置注入，不接受模型输入。 */
+  readonly marketBase?: string;
   /** 许可声明，原样记录，不做判定。 */
   readonly license?: string;
 }
 
-/** 落盘时记进清单的来源（比 spec 多一个尽力而为解析到的 commit）。 */
+/** 落盘时记进清单的来源（比 spec 多一个尽力而为解析到的 commit / 市场指纹）。 */
 export interface SourceRecord extends SourceSpec {
   readonly commit?: string;
+  /** market 下载响应的不透明指纹，不是完整性证明。 */
+  readonly marketHash?: string;
 }
 
 /** 一个待写入的文件。 */
@@ -40,6 +46,25 @@ export interface FetchedSkill {
   readonly files: SkillFile[];
   readonly skipped: string[];
   readonly commit?: string;
+  /** market 下载响应的不透明指纹，原样记录，不做完整性判定。 */
+  readonly marketHash?: string;
+}
+
+/** 市场搜索结果的一条（只留展示与安装需要的字段）。 */
+export interface MarketHit {
+  /** `owner/repo/slug`，安装时原样作为 market 来源的 id。 */
+  readonly id: string;
+  /** `owner/repo`。 */
+  readonly source: string;
+  readonly skillId: string;
+  readonly name: string;
+  readonly installs: number;
+}
+
+export interface MarketSearchResult {
+  readonly hits: MarketHit[];
+  /** 形状不合规被丢掉的条目数。 */
+  readonly dropped: number;
 }
 
 export type FindingCode =
@@ -91,6 +116,10 @@ export interface InstallDeps {
   fetchUrl(spec: SourceSpec & { url: string }, opts: FetchOpts, limits: LocalReadLimits): Promise<FetchedSkill>;
   /** local 来源：读本机目录。实现在 `read-local.ts`。 */
   readLocal(spec: SourceSpec & { localPath: string }, limits: LocalReadLimits): Promise<FetchedSkill>;
+  /** market 来源：搜市场。实现在 `market.ts`。 */
+  searchMarket(base: string, query: string, limit: number, opts: FetchOpts): Promise<MarketSearchResult>;
+  /** market 来源：取市场快照。实现在 `market.ts`。 */
+  fetchMarket(spec: SourceSpec & { id: string }, opts: FetchOpts, limits: LocalReadLimits): Promise<FetchedSkill>;
   mkdir(path: string): Promise<void>;
   writeFile(path: string, text: string): Promise<void>;
   rename(from: string, to: string): Promise<void>;

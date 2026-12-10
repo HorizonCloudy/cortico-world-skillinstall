@@ -45,6 +45,19 @@ var zh = () => ({
   previewing: "\u9884\u89C8\u4E2D\u2026",
   installing: "\u5B89\u88C5\u4E2D\u2026",
   needSource: "\u5148\u628A\u6765\u6E90\u586B\u5168\u3002",
+  marketTitle: "\u6280\u80FD\u5E02\u573A",
+  marketDesc: "\u4ECE\u5E02\u573A\u641C skill\uFF0C\u9884\u89C8\u540E\u4E00\u952E\u5B89\u88C5\u3002\u5E02\u573A\u5185\u5BB9\u662F\u7B2C\u4E09\u65B9\u6570\u636E\uFF1A\u5B89\u88C5\u524D\u5148\u770B\u9884\u89C8\u91CC\u7684\u6587\u4EF6\u6E05\u5355\u4E0E\u5B89\u5168\u6807\u8BB0\u3002",
+  marketSearchHint: "\u5173\u952E\u8BCD\uFF0C\u5982 pdf\u3001web testing",
+  marketSearchBtn: "\u641C\u7D22",
+  searching: "\u641C\u7D22\u4E2D\u2026",
+  marketEmpty: "\u6CA1\u6709\u7ED3\u679C\u3002\u6362\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u6539\u7528\u624B\u8F93\u6765\u6E90\u3002",
+  marketOff: "\u5E02\u573A\u672A\u914D\u7F6E\uFF08worlds.skillinstall.marketBase \u4E3A\u7A7A\uFF09\uFF0C\u53EA\u80FD\u624B\u8F93\u6765\u6E90\u3002",
+  marketStale: (note) => `\u5E02\u573A\u4E0D\u53EF\u8FBE\uFF08${note}\uFF09\uFF0C\u4E0B\u9762\u662F\u4E0A\u6B21\u6210\u529F\u7684\u7ED3\u679C\u3002`,
+  marketColInstalls: "\u5B89\u88C5\u91CF",
+  marketPreview: "\u9884\u89C8",
+  marketInstall: "\u5B89\u88C5",
+  marketInstalledOk: (name) => `\u5DF2\u4ECE\u5E02\u573A\u5B89\u88C5 ${name}\u3002`,
+  marketNoQuery: "\u5148\u586B\u5173\u952E\u8BCD\u3002",
   previewTitle: "\u9884\u89C8",
   existsWarn: "\u540C\u540D\u5DF2\u5B58\u5728\u3002\u5B89\u88C5\u4F1A\u8986\u76D6\uFF08\u4F1A\u5148\u5199\u4E34\u65F6\u76EE\u5F55\uFF0C\u5168\u91CF\u6210\u529F\u624D\u6362\u4E0A\u53BB\uFF09\u3002",
   previewSummary: (files, bytes) => `${files} \u4E2A\u6587\u4EF6 / ${bytes} \u5B57\u8282`,
@@ -145,6 +158,19 @@ var en = () => ({
   previewing: "Previewing\u2026",
   installing: "Installing\u2026",
   needSource: "Fill in the source first.",
+  marketTitle: "Skill market",
+  marketDesc: "Search the market, preview, then install in one click. Market content is third-party: check the file list and safety markers in the preview first.",
+  marketSearchHint: "keywords, e.g. pdf, web testing",
+  marketSearchBtn: "Search",
+  searching: "Searching\u2026",
+  marketEmpty: "No results. Try other keywords, or enter a source by hand.",
+  marketOff: "Market not configured (worlds.skillinstall.marketBase is empty); enter a source by hand.",
+  marketStale: (note) => `Market unreachable (${note}); showing the last successful result.`,
+  marketColInstalls: "Installs",
+  marketPreview: "Preview",
+  marketInstall: "Install",
+  marketInstalledOk: (name) => `Installed ${name} from the market.`,
+  marketNoQuery: "Enter keywords first.",
   previewTitle: "Preview",
   existsWarn: "A skill with this name already exists. Installing overwrites it (written to a temp directory first, swapped in only when complete).",
   previewSummary: (files, bytes) => `${files} files / ${bytes} bytes`,
@@ -292,6 +318,18 @@ var managePanel = {
       sourceRow,
       sourceMsg
     );
+    const marketSheet = ui.sheet({ title: t.marketTitle, desc: t.marketDesc });
+    const marketQuery = ui.input({ cls: "mono grow", placeholder: t.marketSearchHint });
+    const marketBtn = ui.button(t.marketSearchBtn, { variant: "primary", onClick: () => void runMarket() });
+    const marketBar = ui.rowbar();
+    marketBar.append(marketQuery, marketBtn);
+    const marketTable = ui.table({
+      head: [t.colName, t.colSource, t.marketColInstalls, ""],
+      maxHeight: "calc(100vh - 700px)"
+    });
+    const marketMsg = ui.msgline();
+    marketMsg.hidden = true;
+    marketSheet.body.append(marketBar, marketTable.el, marketMsg);
     const previewSheet = ui.sheet({ title: t.previewTitle });
     const previewBody = ui.h("div");
     previewSheet.body.append(previewBody);
@@ -325,7 +363,7 @@ var managePanel = {
       ui.h("div", "msgline", t.disabledDirHint),
       skillMsg
     );
-    root.append(grid, gateSheet.el, sourceSheet.el, previewSheet.el, skillSheet.el);
+    root.append(grid, gateSheet.el, sourceSheet.el, marketSheet.el, previewSheet.el, skillSheet.el);
     function selectKind(next) {
       kind = next;
       gitFields.hidden = next !== "git";
@@ -430,6 +468,10 @@ var managePanel = {
       writeBox.setChecked(next.allowModelWrite);
       localBox.setChecked(next.allowLocalImport);
       targetInput.value = next.targetDir;
+      const marketOn = !!next.marketBase;
+      marketBtn.disabled = !marketOn;
+      marketQuery.disabled = !marketOn;
+      if (!marketOn) showMarketMsg(t.marketOff);
       gateHold?.dispose();
       gateHold = next.allowModelWrite ? null : ui.disable(installBtn);
       installBtn.title = next.allowModelWrite ? "" : t.writeOffHint;
@@ -468,6 +510,30 @@ var managePanel = {
         const log = ui.log({ max: 200, maxHeight: "140px", empty: "" });
         for (const item of view.skipped) log.append(item, "dim");
         previewBody.append(ui.section(t.skippedTitle), log.el);
+      }
+    }
+    function showMarketMsg(textValue, bad = false) {
+      marketMsg.textContent = textValue;
+      marketMsg.className = bad ? "msgline bad" : "msgline";
+      marketMsg.hidden = false;
+    }
+    function renderMarket(view) {
+      marketTable.clear(view.entries.length === 0 ? t.marketEmpty : void 0);
+      if (view.stale) showMarketMsg(t.marketStale(view.note ?? "?"), true);
+      else marketMsg.hidden = true;
+      const writeOff = !state?.allowModelWrite;
+      for (const entry of view.entries) {
+        const actions = ui.rowbar();
+        const preview = ui.button(t.marketPreview, {
+          size: "sm",
+          variant: "plain",
+          onClick: () => void runMarketPreview(entry)
+        });
+        const install = ui.button(t.marketInstall, { size: "sm", onClick: () => void runMarketInstall(entry) });
+        install.disabled = writeOff;
+        if (writeOff) install.title = t.writeOffHint;
+        actions.append(preview, install);
+        marketTable.addRow([entry.name, { text: entry.source, cls: "mono" }, entry.installs, actions]);
       }
     }
     function eligible(action, item) {
@@ -708,7 +774,54 @@ ${t.existsWarn}`
         busy.dispose();
       }
     }
+    async function runMarket() {
+      const query = marketQuery.value.trim();
+      if (!query) {
+        showMarketMsg(t.marketNoQuery, true);
+        return;
+      }
+      const off = ui.disable(marketBtn);
+      const busy = ui.busy(t.marketSearchBtn, t.searching);
+      try {
+        renderMarket(await ctx.invoke("market", [{ query }]));
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      } finally {
+        busy.dispose();
+        off.dispose();
+      }
+    }
+    async function runMarketPreview(entry) {
+      try {
+        renderPreview(
+          await ctx.invoke("preview", [{ source: "market", id: entry.id }])
+        );
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      }
+    }
+    async function runMarketInstall(entry) {
+      if (!state?.allowModelWrite) {
+        ui.toast(t.writeOffHint, "bad");
+        return;
+      }
+      if (!await ui.confirm({ title: t.marketInstall, body: `${entry.name}
+
+${t.existsWarn}` })) return;
+      const busy = ui.busy(t.marketInstall, entry.name);
+      try {
+        const result = await ctx.invoke("install", [{ source: "market", id: entry.id }]);
+        renderState(result.state);
+        showMarketMsg(t.marketInstalledOk(result.name));
+        void ctx.refresh();
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      } finally {
+        busy.dispose();
+      }
+    }
     skillTable.clear(t.scanEmpty);
+    marketTable.clear(t.marketEmpty);
     await loadState();
   }
 };

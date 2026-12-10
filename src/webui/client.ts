@@ -18,6 +18,8 @@ import {
   type BulkActionView,
   type BulkView,
   type InstallDraft,
+  type MarketEntry,
+  type MarketView,
   type PanelState,
   type PreviewView,
   type RemoveView,
@@ -130,6 +132,24 @@ const managePanel: WebUiPanel = {
       sourceMsg,
     );
 
+    // ---------------------------------------------------------------- 技能市场
+    //
+    // 市场只负责「发现」：搜索结果给 id，预览/安装仍调源表单同两条服务端方法（preview / install），
+    // 不新增任何绕闸路径，写闸照旧在服务端判。
+
+    const marketSheet = ui.sheet({ title: t.marketTitle, desc: t.marketDesc });
+    const marketQuery = ui.input({ cls: 'mono grow', placeholder: t.marketSearchHint });
+    const marketBtn = ui.button(t.marketSearchBtn, { variant: 'primary', onClick: () => void runMarket() });
+    const marketBar = ui.rowbar();
+    marketBar.append(marketQuery, marketBtn);
+    const marketTable = ui.table({
+      head: [t.colName, t.colSource, t.marketColInstalls, ''],
+      maxHeight: 'calc(100vh - 700px)',
+    });
+    const marketMsg = ui.msgline();
+    marketMsg.hidden = true;
+    marketSheet.body.append(marketBar, marketTable.el, marketMsg);
+
     // ---------------------------------------------------------------- 预览
     const previewSheet = ui.sheet({ title: t.previewTitle });
     const previewBody = ui.h('div');
@@ -169,7 +189,7 @@ const managePanel: WebUiPanel = {
       skillMsg,
     );
 
-    root.append(grid, gateSheet.el, sourceSheet.el, previewSheet.el, skillSheet.el);
+    root.append(grid, gateSheet.el, sourceSheet.el, marketSheet.el, previewSheet.el, skillSheet.el);
 
     // ---------------------------------------------------------------- 渲染
     function selectKind(next: Kind): void {
@@ -290,6 +310,11 @@ const managePanel: WebUiPanel = {
       localBox.setChecked(next.allowLocalImport);
       targetInput.value = next.targetDir;
 
+      const marketOn = !!next.marketBase;
+      marketBtn.disabled = !marketOn;
+      marketQuery.disabled = !marketOn;
+      if (!marketOn) showMarketMsg(t.marketOff);
+
       gateHold?.dispose();
       gateHold = next.allowModelWrite ? null : ui.disable(installBtn);
       installBtn.title = next.allowModelWrite ? '' : t.writeOffHint;
@@ -333,6 +358,33 @@ const managePanel: WebUiPanel = {
         const log = ui.log({ max: 200, maxHeight: '140px', empty: '' });
         for (const item of view.skipped) log.append(item, 'dim');
         previewBody.append(ui.section(t.skippedTitle), log.el);
+      }
+    }
+
+    function showMarketMsg(textValue: string, bad = false): void {
+      marketMsg.textContent = textValue;
+      marketMsg.className = bad ? 'msgline bad' : 'msgline';
+      marketMsg.hidden = false;
+    }
+
+    function renderMarket(view: MarketView): void {
+      marketTable.clear(view.entries.length === 0 ? t.marketEmpty : undefined);
+      if (view.stale) showMarketMsg(t.marketStale(view.note ?? '?'), true);
+      else marketMsg.hidden = true;
+      const writeOff = !state?.allowModelWrite;
+
+      for (const entry of view.entries) {
+        const actions = ui.rowbar();
+        const preview = ui.button(t.marketPreview, {
+          size: 'sm',
+          variant: 'plain',
+          onClick: () => void runMarketPreview(entry),
+        });
+        const install = ui.button(t.marketInstall, { size: 'sm', onClick: () => void runMarketInstall(entry) });
+        install.disabled = writeOff;
+        if (writeOff) install.title = t.writeOffHint;
+        actions.append(preview, install);
+        marketTable.addRow([entry.name, { text: entry.source, cls: 'mono' }, entry.installs, actions]);
       }
     }
 
@@ -602,8 +654,56 @@ const managePanel: WebUiPanel = {
       }
     }
 
+    async function runMarket(): Promise<void> {
+      const query = marketQuery.value.trim();
+      if (!query) {
+        showMarketMsg(t.marketNoQuery, true);
+        return;
+      }
+      const off = ui.disable(marketBtn);
+      const busy = ui.busy(t.marketSearchBtn, t.searching);
+      try {
+        renderMarket(await ctx.invoke<MarketView>('market', [{ query }]));
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      } finally {
+        busy.dispose();
+        off.dispose();
+      }
+    }
+
+    async function runMarketPreview(entry: MarketEntry): Promise<void> {
+      try {
+        renderPreview(
+          await ctx.invoke<PreviewView>('preview', [{ source: 'market', id: entry.id } satisfies InstallDraft]),
+        );
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      }
+    }
+
+    async function runMarketInstall(entry: MarketEntry): Promise<void> {
+      if (!state?.allowModelWrite) {
+        ui.toast(t.writeOffHint, 'bad');
+        return;
+      }
+      if (!(await ui.confirm({ title: t.marketInstall, body: `${entry.name}\n\n${t.existsWarn}` }))) return;
+      const busy = ui.busy(t.marketInstall, entry.name);
+      try {
+        const result = await ctx.invoke<ApplyView>('install', [{ source: 'market', id: entry.id } satisfies InstallDraft]);
+        renderState(result.state);
+        showMarketMsg(t.marketInstalledOk(result.name));
+        void ctx.refresh();
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      } finally {
+        busy.dispose();
+      }
+    }
+
     // ---------------------------------------------------------------- 首屏
     skillTable.clear(t.scanEmpty);
+    marketTable.clear(t.marketEmpty);
     await loadState();
   },
 };

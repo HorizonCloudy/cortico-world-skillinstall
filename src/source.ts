@@ -5,17 +5,54 @@
  * `某个人的/某个仓@dev:my-skill` 走完全相同的路径。纯函数，不联网不碰盘。
  */
 import { isAbsolute } from 'node:path';
+import { SAFE_NAME } from './paths.ts';
 import type { SourceKind, SourceRecord, SourceSpec, SkillFile } from './types.ts';
 
 /** GitHub 的 owner/repo 形状；也接受完整仓地址，先归一。 */
 const REPO_LOOSE = /^(?:https?:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9._-]{0,38})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/i;
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 const PATH_RE = /^[A-Za-z0-9._\-/]{1,200}$/;
+/** 市场 id 的 owner/repo 段：GitHub 名字形，单段不超过 100。 */
+const MARKET_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+export const MAX_MARKET_ID_CHARS = 300;
 
 /** 单个 skill 目录里允许出现的文件扩展名（其余跳过，避免把二进制拖进技能目录）。 */
 const TEXT_EXT = /\.(md|markdown|txt|json|ya?ml|toml|ini|cfg|py|js|mjs|cjs|ts|sh|ps1|bat|rb|go|rs|java|kt|c|h|cpp|hpp|css|html?|csv|sql|xml|gitignore|env|lock)$/i;
 
 export type ParseResult = { spec: SourceSpec } | { error: string };
+
+export interface MarketIdParts {
+  /** 归一后的 `owner/repo/slug`。 */
+  id: string;
+  owner: string;
+  repo: string;
+  slug: string;
+}
+
+/**
+ * 市场条目 id：`owner/repo/slug`，恰三段。
+ * owner/repo 限 GitHub 名字形；slug 复用技能目录名的 `SAFE_NAME`。
+ * 任一段含 `.`/`..`、`%`、`\`、`?`、`#`、盘符、UNC 或控制字符都拒。
+ */
+export function parseMarketId(raw: string): MarketIdParts | { error: string } {
+  const text = raw.trim();
+  if (!text) return { error: 'id 必填：形如 owner/repo/skill（从 skillinstall_market_search 的结果里抄）。' };
+  if (text.length > MAX_MARKET_ID_CHARS) {
+    return { error: `id 太长：${text.length} > ${MAX_MARKET_ID_CHARS}` };
+  }
+  const segments = text.split('/');
+  if (segments.length !== 3) return { error: `id 必须是 owner/repo/skill 三段：${text}` };
+  const [owner, repo, slug] = segments as [string, string, string];
+  for (const [label, segment] of [['owner', owner], ['repo', repo]] as const) {
+    if (segment === '.' || segment === '..' || !MARKET_SEGMENT.test(segment)) {
+      return { error: `id 的 ${label} 段不合法：${JSON.stringify(segment)}（字母数字开头，只含字母数字与 . _ -）` };
+    }
+  }
+  if (slug === '.' || slug === '..' || !SAFE_NAME.test(slug)) {
+    return { error: `id 的 skill 段不合法：${JSON.stringify(slug)}（小写字母数字与 . _ -，以字母数字开头，最长 64）` };
+  }
+  return { id: `${owner}/${repo}/${slug}`, owner, repo, slug };
+}
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -81,7 +118,15 @@ export function parseSource(args: Record<string, unknown>): ParseResult {
     return { spec: { kind: 'local', localPath, ...base } };
   }
 
-  return { error: `source 只支持 git / url / local，收到：${kindRaw}` };
+  if (kindRaw === 'market') {
+    const raw = str(args.id);
+    if (!raw) return { error: 'source=market 时 id 必填，形如 owner/repo/skill（从 skillinstall_market_search 的结果里抄）。' };
+    const parsed = parseMarketId(raw);
+    if ('error' in parsed) return { error: parsed.error };
+    return { spec: { kind: 'market', id: parsed.id, ...base } };
+  }
+
+  return { error: `source 只支持 git / url / local / market，收到：${kindRaw}` };
 }
 
 /** 给人看的一行来源描述，也进 `source.json`。 */
@@ -89,10 +134,27 @@ export function sourceLabel(source: SourceRecord): string {
   const parts: string[] = [];
   if (source.kind === 'git') parts.push(`git ${source.repo}@${source.ref}:${source.path}`);
   else if (source.kind === 'url') parts.push(`url ${source.url}`);
-  else parts.push(`本机 ${source.localPath}`);
+  else if (source.kind === 'local') parts.push(`本机 ${source.localPath}`);
+  else if (source.kind === 'market') {
+    const host = safeHost(source.marketBase);
+    parts.push(`市场 ${source.id ?? '?'}${host ? `（${host}）` : ''}`);
+  } else {
+    // 未知 kind（清单可能来自更新版本）：保留可读信息，别落成 undefined。
+    const where = source.repo ?? source.url ?? source.localPath ?? source.id ?? '';
+    parts.push(`${String(source.kind)}${where ? ` ${where}` : ''}`);
+  }
   if (source.commit) parts.push(`commit ${source.commit.slice(0, 12)}`);
   if (source.license) parts.push(`许可 ${source.license}`);
   return parts.join('｜');
+}
+
+function safeHost(base: string | undefined): string {
+  if (!base) return '';
+  try {
+    return new URL(base).host;
+  } catch {
+    return '';
+  }
 }
 
 /** 不传 name 时按来源猜一个：仓库目录末段 / url 文件名 / 本机目录名，再退回 SKILL.md 的 frontmatter。 */
@@ -107,6 +169,9 @@ export function deriveName(source: SourceSpec, files: readonly SkillFile[]): str
     const last = segments.pop() ?? '';
     // 直链指向 SKILL.md 时用上一段目录名，别把 skill 当名字
     pathCandidates.push(/^skill\.md$/i.test(last) ? (segments.pop() ?? '') : last.replace(/\.[^.]*$/, ''));
+  }
+  if (source.kind === 'market' && source.id) {
+    pathCandidates.push(source.id.split('/').pop() ?? '');
   }
 
   for (const raw of pathCandidates) {

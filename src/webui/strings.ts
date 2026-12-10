@@ -51,6 +51,20 @@ export interface PanelText {
   installing: string;
   needSource: string;
 
+  marketTitle: string;
+  marketDesc: string;
+  marketSearchHint: string;
+  marketSearchBtn: string;
+  searching: string;
+  marketEmpty: string;
+  marketOff: string;
+  marketStale: (note: string) => string;
+  marketColInstalls: string;
+  marketPreview: string;
+  marketInstall: string;
+  marketInstalledOk: (name: string) => string;
+  marketNoQuery: string;
+
   previewTitle: string;
   existsWarn: string;
   previewSummary: (files: number, bytes: number) => string;
@@ -161,6 +175,20 @@ const zh = (): PanelText => ({
   installing: '安装中…',
   needSource: '先把来源填全。',
 
+  marketTitle: '技能市场',
+  marketDesc: '从市场搜 skill，预览后一键安装。市场内容是第三方数据：安装前先看预览里的文件清单与安全标记。',
+  marketSearchHint: '关键词，如 pdf、web testing',
+  marketSearchBtn: '搜索',
+  searching: '搜索中…',
+  marketEmpty: '没有结果。换个关键词，或改用手输来源。',
+  marketOff: '市场未配置（worlds.skillinstall.marketBase 为空），只能手输来源。',
+  marketStale: (note) => `市场不可达（${note}），下面是上次成功的结果。`,
+  marketColInstalls: '安装量',
+  marketPreview: '预览',
+  marketInstall: '安装',
+  marketInstalledOk: (name) => `已从市场安装 ${name}。`,
+  marketNoQuery: '先填关键词。',
+
   previewTitle: '预览',
   existsWarn: '同名已存在。安装会覆盖（会先写临时目录，全量成功才换上去）。',
   previewSummary: (files, bytes) => `${files} 个文件 / ${bytes} 字节`,
@@ -270,6 +298,20 @@ const en = (): PanelText => ({
   previewing: 'Previewing…',
   installing: 'Installing…',
   needSource: 'Fill in the source first.',
+
+  marketTitle: 'Skill market',
+  marketDesc: 'Search the market, preview, then install in one click. Market content is third-party: check the file list and safety markers in the preview first.',
+  marketSearchHint: 'keywords, e.g. pdf, web testing',
+  marketSearchBtn: 'Search',
+  searching: 'Searching…',
+  marketEmpty: 'No results. Try other keywords, or enter a source by hand.',
+  marketOff: 'Market not configured (worlds.skillinstall.marketBase is empty); enter a source by hand.',
+  marketStale: (note) => `Market unreachable (${note}); showing the last successful result.`,
+  marketColInstalls: 'Installs',
+  marketPreview: 'Preview',
+  marketInstall: 'Install',
+  marketInstalledOk: (name) => `Installed ${name} from the market.`,
+  marketNoQuery: 'Enter keywords first.',
 
   previewTitle: 'Preview',
   existsWarn: 'A skill with this name already exists. Installing overwrites it (written to a temp directory first, swapped in only when complete).',
