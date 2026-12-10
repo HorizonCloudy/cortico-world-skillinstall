@@ -437,12 +437,16 @@ describe('技能管理器 技能市场接线（v0.8.0）', () => {
     download: { 'anthropics/skills/pdf': { files: FILES, marketHash: 'b'.repeat(64) } },
   };
 
-  it('市场默认指向 skills.sh，envPromptVars 只给开关状态', async () => {
+  it('市场默认开一个源，envPromptVars 只给开关状态', async () => {
     const { world } = makeWorld();
     await world.start(new FakeHost());
-    expect(world.envPromptVars()['skillinstall.market']).toContain('skills.sh');
+    expect(world.envPromptVars()['skillinstall.market']).toBe('开（1 个源）');
 
-    const { world: off } = makeWorld({ marketBase: '' });
+    const { world: two } = makeWorld({ marketSources: 'https://skills.sh,https://mirror.example.com' });
+    await two.start(new FakeHost());
+    expect(two.envPromptVars()['skillinstall.market']).toBe('开（2 个源）');
+
+    const { world: off } = makeWorld({ marketSources: '' });
     await off.start(new FakeHost());
     expect(off.envPromptVars()['skillinstall.market']).toBe('关');
   });
@@ -457,7 +461,7 @@ describe('技能管理器 技能市场接线（v0.8.0）', () => {
   });
 
   it('市场未配置或主机不在白名单时回人话、不联网', async () => {
-    const { world, deps } = makeWorld({ marketBase: '' }, true, { market: MARKET });
+    const { world, deps } = makeWorld({ marketSources: '' }, true, { market: MARKET });
     await world.start(new FakeHost());
     expect(await tool(world, 'skillinstall_market_search')({ query: 'pdf' }, CALL)).toContain('未配置');
     expect(deps.calls.marketSearch).toBe(0);
@@ -466,6 +470,26 @@ describe('技能管理器 技能市场接线（v0.8.0）', () => {
     await gated.start(new FakeHost());
     expect(await tool(gated, 'skillinstall_market_search')({ query: 'pdf' }, CALL)).toContain('白名单');
     expect(gatedDeps.calls.marketSearch).toBe(0);
+  });
+
+  it('多源搜索合并去重，单源失败不影响其余源', async () => {
+    const { world, deps } = makeWorld(
+      { marketSources: 'https://a.example,https://b.example' },
+      true,
+      { market: MARKET },
+    );
+    await world.start(new FakeHost());
+    let attempts = 0;
+    const original = deps.searchMarket.bind(deps);
+    deps.searchMarket = async (base, ...rest) => {
+      attempts += 1;
+      if (base.includes('a.example')) throw new Error('断网');
+      return original(base, ...rest);
+    };
+    const text = await tool(world, 'skillinstall_market_search')({ query: 'pdf' }, CALL);
+    expect(text).toContain('anthropics/skills/pdf');
+    expect(text).toContain('a.example');
+    expect(attempts).toBe(2);
   });
 
   it('搜索失败时回上次成功结果并标 stale', async () => {

@@ -33,13 +33,13 @@ export interface MarketEntry {
 
 /** `market` 方法的返回。 */
 export interface MarketView {
-  /** 当前市场基址（空串 = 市场关闭）。 */
-  base: string;
+  /** 当前生效的市场源（空数组 = 市场关闭）。 */
+  sources: string[];
   query: string;
   entries: MarketEntry[];
-  /** 市场不可达、回的是上次成功结果。 */
+  /** 有源不可达、回的是上次成功结果。 */
   stale: boolean;
-  /** stale 时附上失败原因。 */
+  /** stale 或部分源失败时附上原因。 */
   note?: string;
 }
 
@@ -86,8 +86,8 @@ export interface PanelState {
   scan: ScanView;
   /** 经验条目计数（闸关着也是 0/0 的形状，不省略字段）。 */
   experience: ExperienceCounts;
-  /** 技能市场基址（空串 = 市场关闭）。 */
-  marketBase: string;
+  /** 已配置的市场源列表（空数组 = 市场关闭）。 */
+  marketSources: string[];
 }
 
 /** `toggle` 的返回。 */

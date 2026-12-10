@@ -51,13 +51,20 @@ var zh = () => ({
   marketSearchBtn: "\u641C\u7D22",
   searching: "\u641C\u7D22\u4E2D\u2026",
   marketEmpty: "\u6CA1\u6709\u7ED3\u679C\u3002\u6362\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u6539\u7528\u624B\u8F93\u6765\u6E90\u3002",
-  marketOff: "\u5E02\u573A\u672A\u914D\u7F6E\uFF08worlds.skillinstall.marketBase \u4E3A\u7A7A\uFF09\uFF0C\u53EA\u80FD\u624B\u8F93\u6765\u6E90\u3002",
+  marketOff: "\u5E02\u573A\u672A\u914D\u7F6E\uFF08worlds.skillinstall.marketSources \u4E3A\u7A7A\uFF09\uFF0C\u53EA\u80FD\u624B\u8F93\u6765\u6E90\u3002",
   marketStale: (note) => `\u5E02\u573A\u4E0D\u53EF\u8FBE\uFF08${note}\uFF09\uFF0C\u4E0B\u9762\u662F\u4E0A\u6B21\u6210\u529F\u7684\u7ED3\u679C\u3002`,
   marketColInstalls: "\u5B89\u88C5\u91CF",
   marketPreview: "\u9884\u89C8",
   marketInstall: "\u5B89\u88C5",
   marketInstalledOk: (name) => `\u5DF2\u4ECE\u5E02\u573A\u5B89\u88C5 ${name}\u3002`,
   marketNoQuery: "\u5148\u586B\u5173\u952E\u8BCD\u3002",
+  marketSourcesTitle: "\u5E02\u573A\u6E90",
+  marketSourcesHint: "\u53EF\u52A0\u591A\u7EC4\u6E90\uFF1A\u641C\u7D22\u67E5\u5168\u90E8\u6E90\u5E76\u5408\u5E76\u53BB\u91CD\uFF0C\u5B89\u88C5\u6309\u5217\u8868\u987A\u5E8F\u56DE\u9000\u3002\u53EA\u63A5\u53D7 https\uFF0CallowedHosts \u975E\u7A7A\u65F6\u6BCF\u4E2A\u4E3B\u673A\u90FD\u8981\u5728\u767D\u540D\u5355\u91CC\u3002",
+  marketSourcePlaceholder: "https://skills.sh",
+  marketSourceAdd: "\u6DFB\u52A0",
+  marketSourceRemove: "\u5220\u9664",
+  marketSourcesEmpty: "\u8FD8\u6CA1\u6709\u5E02\u573A\u6E90\uFF0C\u5E02\u573A\u5173\u95ED\u3002",
+  marketSourcesSaved: "\u5E02\u573A\u6E90\u5DF2\u4FDD\u5B58\u3002",
   previewTitle: "\u9884\u89C8",
   existsWarn: "\u540C\u540D\u5DF2\u5B58\u5728\u3002\u5B89\u88C5\u4F1A\u8986\u76D6\uFF08\u4F1A\u5148\u5199\u4E34\u65F6\u76EE\u5F55\uFF0C\u5168\u91CF\u6210\u529F\u624D\u6362\u4E0A\u53BB\uFF09\u3002",
   previewSummary: (files, bytes) => `${files} \u4E2A\u6587\u4EF6 / ${bytes} \u5B57\u8282`,
@@ -164,13 +171,20 @@ var en = () => ({
   marketSearchBtn: "Search",
   searching: "Searching\u2026",
   marketEmpty: "No results. Try other keywords, or enter a source by hand.",
-  marketOff: "Market not configured (worlds.skillinstall.marketBase is empty); enter a source by hand.",
+  marketOff: "Market not configured (worlds.skillinstall.marketSources is empty); enter a source by hand.",
   marketStale: (note) => `Market unreachable (${note}); showing the last successful result.`,
   marketColInstalls: "Installs",
   marketPreview: "Preview",
   marketInstall: "Install",
   marketInstalledOk: (name) => `Installed ${name} from the market.`,
   marketNoQuery: "Enter keywords first.",
+  marketSourcesTitle: "Market sources",
+  marketSourcesHint: "Add any number of sources: search queries all of them and merges duplicates; install falls back in list order. https only; when allowedHosts is set every host must be on it.",
+  marketSourcePlaceholder: "https://skills.sh",
+  marketSourceAdd: "Add",
+  marketSourceRemove: "Remove",
+  marketSourcesEmpty: "No market source yet; the market is off.",
+  marketSourcesSaved: "Market sources saved.",
   previewTitle: "Preview",
   existsWarn: "A skill with this name already exists. Installing overwrites it (written to a temp directory first, swapped in only when complete).",
   previewSummary: (files, bytes) => `${files} files / ${bytes} bytes`,
@@ -237,6 +251,7 @@ var CONFIG_GROUP = "world:skillinstall";
 var K_WRITE = "worlds.skillinstall.allowModelWrite";
 var K_LOCAL = "worlds.skillinstall.allowLocalImport";
 var K_TARGET = "worlds.skillinstall.targetDir";
+var K_MARKET = "worlds.skillinstall.marketSources";
 var errText = (err) => err instanceof Error ? err.message : String(err);
 var managePanel = {
   async mount(ctx) {
@@ -325,11 +340,27 @@ var managePanel = {
     marketBar.append(marketQuery, marketBtn);
     const marketTable = ui.table({
       head: [t.colName, t.colSource, t.marketColInstalls, ""],
-      maxHeight: "calc(100vh - 700px)"
+      maxHeight: "50vh"
     });
     const marketMsg = ui.msgline();
     marketMsg.hidden = true;
-    marketSheet.body.append(marketBar, marketTable.el, marketMsg);
+    let marketSourceList = [];
+    const marketSourcesBox = ui.h("div");
+    const marketSourceInput = ui.input({ cls: "mono grow", placeholder: t.marketSourcePlaceholder });
+    const marketSourceAddBtn = ui.button(t.marketSourceAdd, { size: "sm", onClick: () => addMarketSource() });
+    const marketSourceBar = ui.rowbar();
+    marketSourceBar.append(marketSourceInput, marketSourceAddBtn);
+    const marketSourcesSaveBtn = ui.button(t.saveGate, {
+      size: "sm",
+      variant: "primary",
+      onClick: () => void saveMarketSources()
+    });
+    const marketSourcesSheet = ui.foldSheet("market-sources", {
+      title: t.marketSourcesTitle,
+      desc: t.marketSourcesHint
+    });
+    marketSourcesSheet.body.append(marketSourcesBox, marketSourceBar, marketSourcesSaveBtn);
+    marketSheet.body.append(marketBar, marketTable.el, marketMsg, marketSourcesSheet.el);
     const previewSheet = ui.sheet({ title: t.previewTitle });
     const previewBody = ui.h("div");
     previewSheet.body.append(previewBody);
@@ -468,7 +499,7 @@ var managePanel = {
       writeBox.setChecked(next.allowModelWrite);
       localBox.setChecked(next.allowLocalImport);
       targetInput.value = next.targetDir;
-      const marketOn = !!next.marketBase;
+      const marketOn = marketSourceList.length > 0;
       marketBtn.disabled = !marketOn;
       marketQuery.disabled = !marketOn;
       if (!marketOn) showMarketMsg(t.marketOff);
@@ -534,6 +565,47 @@ var managePanel = {
         if (writeOff) install.title = t.writeOffHint;
         actions.append(preview, install);
         marketTable.addRow([entry.name, { text: entry.source, cls: "mono" }, entry.installs, actions]);
+      }
+    }
+    function renderMarketSources() {
+      marketSourcesBox.replaceChildren();
+      if (marketSourceList.length === 0) {
+        marketSourcesBox.append(ui.placeholder(t.marketSourcesEmpty));
+        return;
+      }
+      marketSourceList.forEach((source, index) => {
+        const row = ui.rowbar();
+        const label = ui.h("span", "mono grow", source);
+        const remove = ui.button(t.marketSourceRemove, {
+          size: "sm",
+          variant: "danger",
+          onClick: () => {
+            marketSourceList.splice(index, 1);
+            renderMarketSources();
+          }
+        });
+        row.append(label, remove);
+        marketSourcesBox.append(row);
+      });
+    }
+    function addMarketSource() {
+      const value = marketSourceInput.value.trim();
+      if (!value || marketSourceList.includes(value)) return;
+      marketSourceList.push(value);
+      marketSourceInput.value = "";
+      renderMarketSources();
+    }
+    async function saveMarketSources() {
+      const busy = ui.busy(t.marketSourcesTitle, t.saving);
+      try {
+        await ctx.setConfig(CONFIG_GROUP, { [K_MARKET]: marketSourceList.join(",") });
+        showMarketMsg(t.marketSourcesSaved);
+        void ctx.refresh();
+        await loadState();
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      } finally {
+        busy.dispose();
       }
     }
     function eligible(action, item) {

@@ -1,7 +1,7 @@
 /**
  * 技能市场适配层：skills.sh 兼容 HTTP API。
  *
- * 协议只有两个端点（基址可配，见 `worlds.skillinstall.marketBase`）：
+ * 协议只有两个端点（基址可配，见 `worlds.skillinstall.marketSources`）：
  * - `GET <base>/api/search?q=<query>&limit=<n>` → `{ skills: [{ id, source, skillId, name, installs }] }`
  * - `GET <base>/api/download/<owner>/<repo>/<slug>` → `{ files: [{ path, contents }], hash? }`
  *
@@ -63,6 +63,14 @@ export function marketHost(base: string): string {
   } catch {
     return '';
   }
+}
+
+/** 市场源列表：逗号或换行分隔，去空白去空项，保序。 */
+export function parseMarketSources(raw: string): string[] {
+  return raw
+    .split(/[,\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 /** 市场基址拼出的搜索地址：query 走 searchParams，limit 夹到 1..MAX。 */
@@ -175,7 +183,7 @@ export async function fetchMarket(
   limits: LocalReadLimits,
 ): Promise<FetchedSkill> {
   const base = spec.marketBase?.trim();
-  if (!base) throw new Error('市场基址缺失：worlds.skillinstall.marketBase 未配置');
+  if (!base) throw new Error('市场基址缺失：worlds.skillinstall.marketSources 未配置');
   const url = marketDownloadUrl(base, spec.id);
   const res = await request(url, opts, 'application/json');
   if (!res.ok) throw new Error(`市场下载失败：HTTP ${res.status}（${spec.id}）`);

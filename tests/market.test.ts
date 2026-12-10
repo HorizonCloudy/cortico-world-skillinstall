@@ -8,6 +8,7 @@ import {
   marketHost,
   marketSearchUrl,
   parseMarketBase,
+  parseMarketSources,
   searchMarket,
 } from '../src/market.ts';
 import type { FetchOpts, LocalReadLimits } from '../src/types.ts';
@@ -61,6 +62,15 @@ describe('市场基址与 URL', () => {
     const download = marketDownloadUrl('https://mirror.example.com/m', 'anthropics/skills/pdf');
     expect(download).toBe('https://mirror.example.com/m/api/download/anthropics/skills/pdf');
     expect(marketHost('https://mirror.example.com/m')).toBe('mirror.example.com');
+  });
+
+  it('市场源列表按逗号/换行拆分，去空白去空项保序', () => {
+    expect(parseMarketSources(' https://a.example , https://b.example\nhttps://c.example ,, ')).toEqual([
+      'https://a.example',
+      'https://b.example',
+      'https://c.example',
+    ]);
+    expect(parseMarketSources('')).toEqual([]);
   });
 });
 
@@ -130,7 +140,7 @@ describe('市场下载转成 FetchedSkill', () => {
   });
 
   it('缺 marketBase 直接报错', async () => {
-    await expect(fetchMarket({ kind: 'market', id: 'a/b/c' }, OPTS, LIMITS)).rejects.toThrow('marketBase');
+    await expect(fetchMarket({ kind: 'market', id: 'a/b/c' }, OPTS, LIMITS)).rejects.toThrow('marketSources');
   });
 
   it('远端给的路径在适配层就过路径闸（预览之前）', async () => {

@@ -29,8 +29,8 @@ export interface SkillinstallConfig {
   allowExperience: boolean;
   /** 物理删闸：false 时经验净化的 hardDelete 整单前置拒绝；只归档不需要它。v0.6.0 必改1。 */
   allowExperiencePurge: boolean;
-  /** 技能市场基址（skills.sh 兼容 API）；空串关闭市场。 */
-  marketBase: string;
+  /** 技能市场源列表（逗号/换行分隔的 skills.sh 兼容 API 基址）；空串关闭市场。 */
+  marketSources: string;
 }
 
 export const SKILLINSTALL_ID = 'skillinstall';
@@ -49,7 +49,7 @@ export const SKILLINSTALL_DEFAULTS = (): SkillinstallConfig => ({
   autoScan: true,
   allowExperience: false,
   allowExperiencePurge: false,
-  marketBase: DEFAULT_MARKET_BASE,
+  marketSources: DEFAULT_MARKET_BASE,
 });
 
 export function parseAllowedHosts(raw: string): string[] {
@@ -148,12 +148,12 @@ export const SKILLINSTALL_CONFIG_GROUP: ConfigGroup = {
         description:
           '默认关。净化 apply 带 hardDelete=true 时若本开关关着，整单拒绝并提示改归档；打开后仍需 confirm + ids 在服务端候选集内才物理删。归档（默认动作）不需要本开关。',
       },
-      'worlds.skillinstall.marketBase': {
+      'worlds.skillinstall.marketSources': {
         type: 'string',
-        title: '技能市场地址',
+        title: '技能市场源（列表）',
         'x-hot': true,
         description:
-          'skills.sh 兼容市场 API 的基址，默认 https://skills.sh；留空关闭市场。只接受 https，且 allowedHosts 非空时主机必须在白名单里。',
+          '逗号或换行分隔的市场 API 基址列表，默认 https://skills.sh；留空关闭市场。搜索查全部源，安装按顺序回退。只接受 https，且 allowedHosts 非空时每个主机都必须在白名单里。',
       },
     },
   },

@@ -37,6 +37,8 @@ export interface InstallContext {
   maxBytes: number;
   /** 回收站保留份数。 */
   trashKeep: number;
+  /** 市场源（按顺序尝试下载）；缺省时退回来源自带的 marketBase。 */
+  marketBases?: string[];
   /** 生成时间串，注入以便测试。 */
   nowIso(): string;
 }
@@ -64,11 +66,29 @@ export async function fetchSource(
   if (source.kind === 'git' && source.repo) return ctx.deps.fetchGit({ ...source, repo: source.repo }, opts, limits(ctx));
   if (source.kind === 'url' && source.url) return ctx.deps.fetchUrl({ ...source, url: source.url }, opts, limits(ctx));
   if (source.kind === 'local' && source.localPath) return ctx.deps.readLocal({ ...source, localPath: source.localPath }, limits(ctx));
-  if (source.kind === 'market' && source.id) return ctx.deps.fetchMarket({ ...source, id: source.id }, opts, limits(ctx));
+  if (source.kind === 'market' && source.id) {
+    const bases = ctx.marketBases && ctx.marketBases.length > 0
+      ? ctx.marketBases
+      : source.marketBase
+        ? [source.marketBase]
+        : [];
+    if (bases.length === 0) throw new Error('技能市场未配置（worlds.skillinstall.marketSources 为空）');
+    const failures: string[] = [];
+    for (const base of bases) {
+      try {
+        const fetched = await ctx.deps.fetchMarket({ ...source, id: source.id, marketBase: base }, opts, limits(ctx));
+        // 溯源记实际取到内容的那个源，多源时不写成配置里的第一个。
+        return { ...fetched, marketBase: base };
+      } catch (error) {
+        failures.push(`${base}：${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    throw new Error(`${bases.length} 个市场源都取不到 ${source.id}：${failures.join('；')}`);
+  }
   throw new Error(`来源不完整：${sourceLabel(toRecord(source))}`);
 }
 
-function toRecord(source: SourceSpec, fetched?: Pick<FetchedSkill, 'commit' | 'marketHash'>): SourceRecord {
+function toRecord(source: SourceSpec, fetched?: Pick<FetchedSkill, 'commit' | 'marketHash' | 'marketBase'>): SourceRecord {
   const record: Record<string, string> = { kind: source.kind };
   if (source.repo) record.repo = source.repo;
   if (source.ref) record.ref = source.ref;
@@ -76,7 +96,9 @@ function toRecord(source: SourceSpec, fetched?: Pick<FetchedSkill, 'commit' | 'm
   if (source.url) record.url = source.url;
   if (source.localPath) record.localPath = source.localPath;
   if (source.id) record.id = source.id;
-  if (source.marketBase) record.marketBase = source.marketBase;
+  // 多源时以实际取到内容的源为准。
+  const marketBase = fetched?.marketBase ?? source.marketBase;
+  if (marketBase) record.marketBase = marketBase;
   if (source.license) record.license = source.license;
   if (fetched?.commit) record.commit = fetched.commit;
   if (fetched?.marketHash) record.marketHash = fetched.marketHash;

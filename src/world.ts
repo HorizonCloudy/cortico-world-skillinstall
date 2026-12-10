@@ -25,7 +25,7 @@ import {
   type InstallContext,
 } from './install.ts';
 import { isBulkAction, normalizeBulkNames, runBulk, summarizeBulk, MAX_BULK } from './bulk.ts';
-import { MAX_MARKET_RESULTS, marketHost, parseMarketBase } from './market.ts';
+import { MAX_MARKET_RESULTS, marketHost, parseMarketBase, parseMarketSources } from './market.ts';
 import { parseSource, sourceLabel } from './source.ts';
 import { DISABLED_DIR, adoptSkill, scanSkills, setSkillEnabled } from './skills.ts';
 import {
@@ -58,7 +58,7 @@ import {
   type ScanView,
   type ToggleView,
 } from './panel-types.ts';
-import type { FetchOpts, InstallDeps, MarketSearchResult, SourceSpec } from './types.ts';
+import type { FetchOpts, InstallDeps, MarketHit, MarketSearchResult, SourceSpec } from './types.ts';
 
 const ENV_PROMPT_FILE = fileURLToPath(new URL('./ENV_PROMPT.md', import.meta.url));
 
@@ -317,7 +317,7 @@ export const SKILLINSTALL_TOOL_DECLS: ReadonlyArray<Omit<ToolDef, 'handler'>> = 
   },
   {
     name: 'skillinstall_market_search',
-    description: `搜索技能市场（skills.sh 兼容 API）：按关键词找可安装的 skill，回 id（owner/repo/slug）、来源与安装量，最多 ${MAX_MARKET_RESULTS} 条。拿到 id 后先用 skillinstall_preview（source=market, id=…）看文件与安全标记，再用 skillinstall_install 安装。市场地址由 worlds.skillinstall.marketBase 配置，留空即关闭。`,
+    description: `搜索技能市场（skills.sh 兼容 API）：按关键词找可安装的 skill，回 id（owner/repo/slug）、来源与安装量，最多 ${MAX_MARKET_RESULTS} 条。配置的多个市场源会全部搜一遍并合并去重。拿到 id 后先用 skillinstall_preview（source=market, id=…）看文件与安全标记，再用 skillinstall_install 安装。市场源由 worlds.skillinstall.marketSources 配置，留空即关闭。`,
     tags: ['read'],
     parameters: {
       type: 'object',
@@ -395,12 +395,12 @@ export class SkillinstallWorld implements World {
     };
   }
 
-  /** 市场状态一句话：关 / 开（主机）/ 配置有误。 */
+  /** 市场状态一句话：关 / 开（N 个源）/ 配置有误。 */
   private marketStatus(): string {
-    const raw = this.opts.cfg.marketBase.trim();
-    if (!raw) return '关';
-    const parsed = parseMarketBase(raw);
-    return 'error' in parsed ? '配置有误' : `开（${marketHost(parsed.base)}）`;
+    const raw = parseMarketSources(this.opts.cfg.marketSources);
+    if (raw.length === 0) return '关';
+    const bases = validMarketBases(this.opts.cfg.marketSources);
+    return bases.length === 0 ? '配置有误' : `开（${bases.length} 个源）`;
   }
 
   tools(): ToolDef[] {
@@ -463,7 +463,7 @@ export class SkillinstallWorld implements World {
               name: 'skillinstall.experiencePrune',
               description: '待净化候选条数（只有计数，口径不含 R1 orphan-skill——它依赖现场纳管技能名，读盘缓存无法判定；正文不进 system）。',
             },
-            { name: 'skillinstall.market', description: '技能市场开关状态与主机名（不含市场正文）。' },
+            { name: 'skillinstall.market', description: '技能市场开关状态与源数量（不含市场正文）。' },
           ],
         },
       ],
@@ -514,7 +514,7 @@ export class SkillinstallWorld implements World {
       totalBytes: installed.reduce((sum, entry) => sum + entry.bytes, 0),
       scan: await this.scanView(),
       experience,
-      marketBase: cfg.marketBase.trim(),
+      marketSources: parseMarketSources(cfg.marketSources),
     };
   }
 
@@ -711,33 +711,67 @@ export class SkillinstallWorld implements World {
     const args = asObject(raw, '{ query, limit? }');
     const query = text(args.query);
     if (!query) throw new Error('query 必填。');
-    const outcome = await this.searchMarketCached(query, marketLimit(args.limit));
+    const outcome = await this.searchAllSources(query, marketLimit(args.limit));
     return {
-      base: this.opts.cfg.marketBase.trim(),
+      sources: validMarketBases(this.opts.cfg.marketSources),
       query,
-      entries: outcome.result.hits,
+      entries: outcome.hits,
       stale: outcome.stale,
       ...(outcome.note ? { note: outcome.note } : {}),
     };
   }
 
   /**
-   * 搜索市场并带内存缓存：成功后记住结果；失败时若同键有未过期结果，
+   * 跨全部市场源搜索并合并去重：每个源独立降级（失败回自己的缓存或记一行原因），
+   * 只要有一个源有结果就不整单失败。
+   */
+  private async searchAllSources(
+    query: string,
+    limit: number,
+    signal?: AbortSignal,
+  ): Promise<{ hits: MarketHit[]; stale: boolean; note?: string }> {
+    const gate = this.gateMarketSources();
+    if ('error' in gate) throw new Error(gate.error);
+    const hits: MarketHit[] = [];
+    const seen = new Set<string>();
+    const notes: string[] = [];
+    let stale = false;
+    for (const base of gate.bases) {
+      try {
+        const outcome = await this.searchOneSource(base, query, limit, signal);
+        if (outcome.stale) {
+          stale = true;
+          notes.push(`${marketHost(base)}：${outcome.note ?? '不可达，回上次结果'}`);
+        }
+        for (const hit of outcome.result.hits) {
+          if (seen.has(hit.id)) continue;
+          seen.add(hit.id);
+          hits.push(hit);
+        }
+      } catch (error) {
+        notes.push(`${marketHost(base)}：${errorText(error)}`);
+      }
+    }
+    if (hits.length === 0 && notes.length > 0) throw new Error(notes.join('；'));
+    return { hits: hits.slice(0, limit), stale, ...(notes.length > 0 ? { note: notes.join('；') } : {}) };
+  }
+
+  /**
+   * 单个市场源的搜索 + 内存缓存：成功后记住结果；失败时若同键有未过期结果，
    * 回旧结果并标 stale（与宿主市场同款降级），否则把错误抛给调用方。
    */
-  private async searchMarketCached(
+  private async searchOneSource(
+    base: string,
     query: string,
     limit: number,
     signal?: AbortSignal,
   ): Promise<{ result: MarketSearchResult; stale: boolean; note?: string }> {
-    const gate = this.gateMarketBase();
-    if ('error' in gate) throw new Error(gate.error);
-    const key = `${gate.base}|${query}|${limit}`;
+    const key = `${base}|${query}|${limit}`;
     const now = this.opts.deps.now();
     const cached = this.marketCache.get(key);
     if (cached && now - cached.at > MARKET_CACHE_TTL_MS) this.marketCache.delete(key);
     try {
-      const result = await this.opts.deps.searchMarket(gate.base, query, limit, this.fetchOpts(signal));
+      const result = await this.opts.deps.searchMarket(base, query, limit, this.fetchOpts(signal));
       this.rememberMarket(key, result, now);
       return { result, stale: false };
     } catch (error) {
@@ -761,16 +795,15 @@ export class SkillinstallWorld implements World {
     const query = text(args.query);
     if (!query) return 'query 必填：给一个搜索关键词。';
     try {
-      const outcome = await this.searchMarketCached(query, marketLimit(args.limit), ctx.signal);
-      const { result } = outcome;
+      const outcome = await this.searchAllSources(query, marketLimit(args.limit), ctx.signal);
       const head = outcome.stale
-        ? `市场不可达（${outcome.note ?? '未知原因'}），下面是上次成功的结果：`
-        : `市场搜索「${query}」（${this.marketStatus()}）：${result.hits.length} 条${result.dropped > 0 ? `，另有 ${result.dropped} 条不合规已丢弃` : ''}`;
-      if (result.hits.length === 0) {
+        ? `部分市场源不可达（${outcome.note ?? '未知原因'}），下面是可用/上次的结果：`
+        : `市场搜索「${query}」（${this.marketStatus()}）：${outcome.hits.length} 条${outcome.note ? `；部分源失败：${outcome.note}` : ''}`;
+      if (outcome.hits.length === 0) {
         return `${head}\n没有找到。可以换关键词，或改用手输来源（source=git / url / local）。`;
       }
       const lines = [head, 'id | 名字 | 安装量'];
-      for (const hit of result.hits) lines.push(`${hit.id} | ${hit.name} | ${hit.installs}`);
+      for (const hit of outcome.hits) lines.push(`${hit.id} | ${hit.name} | ${hit.installs}`);
       lines.push('', '先 skillinstall_preview（source=market, id=…）看文件与安全标记，确认后再 skillinstall_install。');
       return lines.join('\n');
     } catch (error) {
@@ -778,20 +811,31 @@ export class SkillinstallWorld implements World {
     }
   }
 
-  /** 市场基址闸：非空、https、且 allowedHosts 非空时主机必须在白名单里。每次现读配置。 */
-  private gateMarketBase(): { base: string } | { error: string } {
-    const raw = this.opts.cfg.marketBase.trim();
-    if (!raw) {
-      return { error: '技能市场未配置（worlds.skillinstall.marketBase 为空）' };
+  /** 市场源闸：至少一个；每个都 https、拒账号/查询/片段，且 allowedHosts 非空时主机必须在白名单里。每次现读配置。 */
+  private gateMarketSources(): { bases: string[] } | { error: string } {
+    const raw = parseMarketSources(this.opts.cfg.marketSources);
+    if (raw.length === 0) {
+      return { error: '技能市场未配置（worlds.skillinstall.marketSources 为空）' };
     }
-    const parsed = parseMarketBase(raw);
-    if ('error' in parsed) return { error: `技能市场地址不合规：${parsed.error}` };
     const allowed = parseAllowedHosts(this.opts.cfg.allowedHosts);
-    const host = marketHost(parsed.base);
-    if (allowed.length > 0 && !allowed.includes(host)) {
-      return { error: `市场主机不在白名单：${host}。允许：${allowed.join(' / ')}（改 worlds.skillinstall.allowedHosts 或 marketBase）` };
+    const bases: string[] = [];
+    const problems: string[] = [];
+    for (const item of raw) {
+      const parsed = parseMarketBase(item);
+      if ('error' in parsed) {
+        problems.push(`${item}（${parsed.error}）`);
+        continue;
+      }
+      const host = marketHost(parsed.base);
+      if (allowed.length > 0 && !allowed.includes(host)) {
+        problems.push(`${item}（主机 ${host} 不在白名单，允许：${allowed.join(' / ')}）`);
+        continue;
+      }
+      if (!bases.includes(parsed.base)) bases.push(parsed.base);
     }
-    return parsed;
+    if (problems.length > 0) return { error: `市场源有问题：${problems.join('；')}` };
+    if (bases.length === 0) return { error: '技能市场未配置（worlds.skillinstall.marketSources 为空）' };
+    return { bases };
   }
 
   // —— 工具实现 ——
@@ -1159,9 +1203,9 @@ export class SkillinstallWorld implements World {
       };
     }
     if (parsed.spec.kind === 'market') {
-      const gate = this.gateMarketBase();
+      const gate = this.gateMarketSources();
       if ('error' in gate) return gate;
-      return { spec: { ...parsed.spec, marketBase: gate.base } };
+      return { spec: { ...parsed.spec, marketBase: gate.bases[0] } };
     }
     return parsed;
   }
@@ -1176,6 +1220,7 @@ export class SkillinstallWorld implements World {
       maxFiles: Math.max(1, Math.trunc(cfg.maxFiles)),
       maxBytes: Math.max(1024, Math.trunc(cfg.maxBytes)),
       trashKeep: Math.max(0, Math.trunc(cfg.trashKeep)),
+      marketBases: validMarketBases(cfg.marketSources),
       nowIso: () => nowIso(this.opts.timezone),
     };
   }
@@ -1261,6 +1306,16 @@ function asObject(raw: unknown, shape: string): Record<string, unknown> {
 function marketLimit(raw: unknown): number {
   const n = typeof raw === 'number' && Number.isFinite(raw) ? Math.trunc(raw) : 20;
   return Math.min(MAX_MARKET_RESULTS, Math.max(1, n));
+}
+
+/** 配置里的市场源：解析 + 只留合法的 https 基址（去重保序），供展示与溯源用。 */
+function validMarketBases(raw: string): string[] {
+  const bases: string[] = [];
+  for (const item of parseMarketSources(raw)) {
+    const parsed = parseMarketBase(item);
+    if ('base' in parsed && !bases.includes(parsed.base)) bases.push(parsed.base);
+  }
+  return bases;
 }
 
 /** 面板侧写入闸的统一文案；工具侧各自保留原有的更具体措辞。 */

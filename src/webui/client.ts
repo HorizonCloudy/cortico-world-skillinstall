@@ -33,6 +33,7 @@ const CONFIG_GROUP = 'world:skillinstall';
 const K_WRITE = 'worlds.skillinstall.allowModelWrite';
 const K_LOCAL = 'worlds.skillinstall.allowLocalImport';
 const K_TARGET = 'worlds.skillinstall.targetDir';
+const K_MARKET = 'worlds.skillinstall.marketSources';
 
 type Kind = 'git' | 'url' | 'local';
 
@@ -144,11 +145,30 @@ const managePanel: WebUiPanel = {
     marketBar.append(marketQuery, marketBtn);
     const marketTable = ui.table({
       head: [t.colName, t.colSource, t.marketColInstalls, ''],
-      maxHeight: 'calc(100vh - 700px)',
+      maxHeight: '50vh',
     });
     const marketMsg = ui.msgline();
     marketMsg.hidden = true;
-    marketSheet.body.append(marketBar, marketTable.el, marketMsg);
+
+    // 市场源列表：纯前端维护，点「保存」才写配置；搜索跨全部源，安装按顺序回退。
+    let marketSourceList: string[] = [];
+    const marketSourcesBox = ui.h('div');
+    const marketSourceInput = ui.input({ cls: 'mono grow', placeholder: t.marketSourcePlaceholder });
+    const marketSourceAddBtn = ui.button(t.marketSourceAdd, { size: 'sm', onClick: () => addMarketSource() });
+    const marketSourceBar = ui.rowbar();
+    marketSourceBar.append(marketSourceInput, marketSourceAddBtn);
+    const marketSourcesSaveBtn = ui.button(t.saveGate, {
+      size: 'sm',
+      variant: 'primary',
+      onClick: () => void saveMarketSources(),
+    });
+    const marketSourcesSheet = ui.foldSheet('market-sources', {
+      title: t.marketSourcesTitle,
+      desc: t.marketSourcesHint,
+    });
+    marketSourcesSheet.body.append(marketSourcesBox, marketSourceBar, marketSourcesSaveBtn);
+
+    marketSheet.body.append(marketBar, marketTable.el, marketMsg, marketSourcesSheet.el);
 
     // ---------------------------------------------------------------- 预览
     const previewSheet = ui.sheet({ title: t.previewTitle });
@@ -310,7 +330,7 @@ const managePanel: WebUiPanel = {
       localBox.setChecked(next.allowLocalImport);
       targetInput.value = next.targetDir;
 
-      const marketOn = !!next.marketBase;
+      const marketOn = marketSourceList.length > 0;
       marketBtn.disabled = !marketOn;
       marketQuery.disabled = !marketOn;
       if (!marketOn) showMarketMsg(t.marketOff);
@@ -385,6 +405,50 @@ const managePanel: WebUiPanel = {
         if (writeOff) install.title = t.writeOffHint;
         actions.append(preview, install);
         marketTable.addRow([entry.name, { text: entry.source, cls: 'mono' }, entry.installs, actions]);
+      }
+    }
+
+    function renderMarketSources(): void {
+      marketSourcesBox.replaceChildren();
+      if (marketSourceList.length === 0) {
+        marketSourcesBox.append(ui.placeholder(t.marketSourcesEmpty));
+        return;
+      }
+      marketSourceList.forEach((source, index) => {
+        const row = ui.rowbar();
+        const label = ui.h('span', 'mono grow', source);
+        const remove = ui.button(t.marketSourceRemove, {
+          size: 'sm',
+          variant: 'danger',
+          onClick: () => {
+            marketSourceList.splice(index, 1);
+            renderMarketSources();
+          },
+        });
+        row.append(label, remove);
+        marketSourcesBox.append(row);
+      });
+    }
+
+    function addMarketSource(): void {
+      const value = marketSourceInput.value.trim();
+      if (!value || marketSourceList.includes(value)) return;
+      marketSourceList.push(value);
+      marketSourceInput.value = '';
+      renderMarketSources();
+    }
+
+    async function saveMarketSources(): Promise<void> {
+      const busy = ui.busy(t.marketSourcesTitle, t.saving);
+      try {
+        await ctx.setConfig(CONFIG_GROUP, { [K_MARKET]: marketSourceList.join(',') });
+        showMarketMsg(t.marketSourcesSaved);
+        void ctx.refresh();
+        await loadState();
+      } catch (err) {
+        showMarketMsg(errText(err), true);
+      } finally {
+        busy.dispose();
       }
     }
 

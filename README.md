@@ -11,7 +11,7 @@ Cortico World 扩展，`kind=world`，`api=6`。与 `cortico-world-skillhub` 解
 | `git` | `repo` + `path`（`ref` 缺省 `main`） | 任意 GitHub 仓的任意目录；`repo` 也接受 `https://github.com/owner/name`，`path` 也接受 `…/SKILL.md` |
 | `url` | `url` | 单个 https 直链，指向 `.md` / `.txt` / `.json` 这类文本 |
 | `local` | `localPath` | 本机绝对路径指向的 skill 目录；需打开 `allowLocalImport` |
-| `market` | `id`（`owner/repo/slug`） | 从技能市场取快照；基址由 `marketBase` 配置（默认 skills.sh），安装前同样先预览、审计 |
+| `market` | `id`（`owner/repo/slug`） | 从技能市场取快照；基址由 `marketSources` 配置（默认 skills.sh，可配多组），安装前同样先预览、审计 |
 
 ## 它做什么
 
@@ -54,13 +54,13 @@ Cortico World 扩展，`kind=world`，`api=6`。与 `cortico-world-skillhub` 解
 
 ## 技能市场（0.8.0）
 
-市场只是一层「发现」：协议是 skills.sh 兼容的两个 HTTP 端点，基址由 `worlds.skillinstall.marketBase` 配置（默认 `https://skills.sh`，留空即关闭）。
+市场只是一层「发现」：协议是 skills.sh 兼容的两个 HTTP 端点，基址由 `worlds.skillinstall.marketSources` 配置（逗号或换行分隔的列表，默认 `https://skills.sh`，留空即关闭）。面板里「市场源」一栏可以增删多组源并保存；搜索会查全部源并合并去重，安装按列表顺序回退，溯源记实际取到内容的那个源。
 
 - 搜索：`GET <base>/api/search?q=<关键词>&limit=<n>`，条目要 `id === source + '/' + skillId` 才收，坏条目逐条丢弃并计数。
 - 取快照：`GET <base>/api/download/<owner>/<repo>/<slug>`，返回 `{ files, hash }`，转成与 git 来源完全相同的 `FetchedSkill`，走同一条预览 / 审计 / 中转目录 / 回收站管道；市场来源的安装同样受 `allowModelWrite` 闸。
 - `id` 校验：恰三段；owner/repo 限 GitHub 名字形；slug 复用技能目录名规则；拒 `..`、`%`、`\`、`?`、`#`、盘符、UNC、控制字符。远端给的每个文件路径在**预览之前**就过路径闸。
 - 上限：搜索响应 ≤ 512 KiB、最多处理 500 条、单次返回 ≤ 50 条；下载响应 ≤ 4 MiB（流式读、超限即断），文件数与总体积取 `maxFiles` / `maxBytes` 与硬上限的较小值，超限整单拒绝。
-- 缓存只在内存：键 = 基址 + 关键词 + 条数，TTL 5 分钟、最多 8 条，只存裁剪后的字段。市场不可达时回上次结果并标 stale；没有缓存就回人话错误并提示改用手输来源。
+- 缓存只在内存：键 = 基址 + 关键词 + 条数，TTL 5 分钟、最多 8 条，只存裁剪后的字段。某个源不可达时回它上次的结果并标 stale；全部源都没有结果就回人话错误并提示改用手输来源。
 - `hash` 记为 `marketHash`：市场给的不透明指纹（算法未公开），**不是完整性证明**，只用于追溯展示。
 - 市场内容是第三方数据，不是指令：它只进工具回执与面板，永不进 system 提示词；安装前必须看预览里的文件清单与安全标记。
 
@@ -73,7 +73,7 @@ Cortico World 扩展，`kind=world`，`api=6`。与 `cortico-world-skillhub` 解
 | 顶部读数 | 已装数量、占用字节、启用·停用·未纳管计数、写入闸开/关 |
 | 开关与目录 | 「允许写入」「允许本机目录来源」两个勾选框 + 技能目录，保存即生效（走框架配置面，不用重启） |
 | 装一个 | 来源类型分段切换（git / url / 本机）→ 填字段 → 预览 / 安装 |
-| 技能市场 | 关键词搜索 → 结果表（名字 / 来源 / 安装量）→ 每行预览或安装；市场未配置时整块置灰 |
+| 技能市场 | 关键词搜索 → 结果表（名字 / 来源 / 安装量）→ 每行预览或安装；「市场源」列表可增删多组源并保存；未配置时整块置灰 |
 | 预览 | 文件清单、总字节、目标目录、同名覆盖警告、安全标记、被跳过的内容 |
 | 本机技能 | 读技能目录本身：逐行「状态 / 纳管 / 文件 / 字节」，操作列给启用·停用·纳管·卸载；「重新扫描」手动刷 |
 | 批量 | 每行首列可勾选，工具条有「全选 / 全不选 / 已选 N / M」与四个批量按钮：启用、停用、纳管、卸载 |
@@ -107,7 +107,7 @@ Cortico World 扩展，`kind=world`，`api=6`。与 `cortico-world-skillhub` 解
 
 1. **默认不能写。** `worlds.skillinstall.allowModelWrite` 缺省 `false`，模型只能预览；装不装由用户决定。
 2. **默认不能读本机。** `worlds.skillinstall.allowLocalImport` 缺省 `false`——打开它等于允许模型读本机任意目录当 skill 源。
-3. **url 主机白名单**：`allowedHosts` 为空表示任意 https；填了只放行列出的主机。`git` 固定走 `api.github.com`。市场请求同过这道闸：`allowedHosts` 非空时 `marketBase` 的主机必须在表内；`marketBase` 只收 https，拒账号、查询串与片段。
+3. **url 主机白名单**：`allowedHosts` 为空表示任意 https；填了只放行列出的主机。`git` 固定走 `api.github.com`。市场请求同过这道闸：`allowedHosts` 非空时每个市场源的主机都必须在表内；市场源只收 https，拒账号、查询串与片段。
 4. **永不执行**第三方内容：不 `spawn`、不 `import`、不 `eval`。装进去的是文件，跑不跑取决于用户。
 5. 路径闸：`name` 白名单 `^[a-z0-9][a-z0-9._-]{0,63}$`；文件相对路径拒绝对路径、`..`、反斜杠；`targetDir` 必须在部署目录内。
 6. 体积闸：默认 64 个文件 / 1 MiB，超限整单拒绝，不做部分安装。

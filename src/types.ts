@@ -48,6 +48,8 @@ export interface FetchedSkill {
   readonly commit?: string;
   /** market 下载响应的不透明指纹，原样记录，不做完整性判定。 */
   readonly marketHash?: string;
+  /** market：实际取到内容的市场基址（多源时用于溯源）。 */
+  readonly marketBase?: string;
 }
 
 /** 市场搜索结果的一条（只留展示与安装需要的字段）。 */

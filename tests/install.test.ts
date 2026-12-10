@@ -226,6 +226,33 @@ describe('安装', () => {
     expect(manifest.installed['future']?.source.kind).toBe('future-kind');
     expect((manifest.installed['future']?.source as { id?: string }).id).toBe('x/y/z');
   });
+
+  it('多市场源按顺序回退，溯源记实际取到内容的源', async () => {
+    const deps = createFakeInstallDeps({
+      market: {
+        download: { 'anthropics/skills/pdf': { files: [file('SKILL.md', SKILL_MD)], marketHash: 'h'.repeat(64) } },
+      },
+    });
+    const original = deps.fetchMarket.bind(deps);
+    deps.fetchMarket = async (spec, ...rest) => {
+      if (spec.marketBase === 'https://first.example') throw new Error('第一个源挂了');
+      return original(spec, ...rest);
+    };
+    const c = ctx(deps, { marketBases: ['https://first.example', 'https://second.example'] });
+    const result = await applySkill(c, { kind: 'market', id: 'anthropics/skills/pdf' }, undefined, {
+      ...CALL,
+      reinstall: false,
+    });
+    expect(result.preview.source.marketBase).toBe('https://second.example');
+  });
+
+  it('全部市场源都失败时错误里逐个列出', async () => {
+    const deps = createFakeInstallDeps({});
+    const c = ctx(deps, { marketBases: ['https://a.example', 'https://b.example'] });
+    await expect(
+      applySkill(c, { kind: 'market', id: 'a/b/c' }, undefined, { ...CALL, reinstall: false }),
+    ).rejects.toThrow(/2 个市场源都取不到/);
+  });
 });
 
 describe('卸载', () => {

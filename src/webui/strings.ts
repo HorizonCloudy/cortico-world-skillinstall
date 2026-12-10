@@ -64,6 +64,13 @@ export interface PanelText {
   marketInstall: string;
   marketInstalledOk: (name: string) => string;
   marketNoQuery: string;
+  marketSourcesTitle: string;
+  marketSourcesHint: string;
+  marketSourcePlaceholder: string;
+  marketSourceAdd: string;
+  marketSourceRemove: string;
+  marketSourcesEmpty: string;
+  marketSourcesSaved: string;
 
   previewTitle: string;
   existsWarn: string;
@@ -181,13 +188,20 @@ const zh = (): PanelText => ({
   marketSearchBtn: '搜索',
   searching: '搜索中…',
   marketEmpty: '没有结果。换个关键词，或改用手输来源。',
-  marketOff: '市场未配置（worlds.skillinstall.marketBase 为空），只能手输来源。',
+  marketOff: '市场未配置（worlds.skillinstall.marketSources 为空），只能手输来源。',
   marketStale: (note) => `市场不可达（${note}），下面是上次成功的结果。`,
   marketColInstalls: '安装量',
   marketPreview: '预览',
   marketInstall: '安装',
   marketInstalledOk: (name) => `已从市场安装 ${name}。`,
   marketNoQuery: '先填关键词。',
+  marketSourcesTitle: '市场源',
+  marketSourcesHint: '可加多组源：搜索查全部源并合并去重，安装按列表顺序回退。只接受 https，allowedHosts 非空时每个主机都要在白名单里。',
+  marketSourcePlaceholder: 'https://skills.sh',
+  marketSourceAdd: '添加',
+  marketSourceRemove: '删除',
+  marketSourcesEmpty: '还没有市场源，市场关闭。',
+  marketSourcesSaved: '市场源已保存。',
 
   previewTitle: '预览',
   existsWarn: '同名已存在。安装会覆盖（会先写临时目录，全量成功才换上去）。',
@@ -305,13 +319,20 @@ const en = (): PanelText => ({
   marketSearchBtn: 'Search',
   searching: 'Searching…',
   marketEmpty: 'No results. Try other keywords, or enter a source by hand.',
-  marketOff: 'Market not configured (worlds.skillinstall.marketBase is empty); enter a source by hand.',
+  marketOff: 'Market not configured (worlds.skillinstall.marketSources is empty); enter a source by hand.',
   marketStale: (note) => `Market unreachable (${note}); showing the last successful result.`,
   marketColInstalls: 'Installs',
   marketPreview: 'Preview',
   marketInstall: 'Install',
   marketInstalledOk: (name) => `Installed ${name} from the market.`,
   marketNoQuery: 'Enter keywords first.',
+  marketSourcesTitle: 'Market sources',
+  marketSourcesHint: 'Add any number of sources: search queries all of them and merges duplicates; install falls back in list order. https only; when allowedHosts is set every host must be on it.',
+  marketSourcePlaceholder: 'https://skills.sh',
+  marketSourceAdd: 'Add',
+  marketSourceRemove: 'Remove',
+  marketSourcesEmpty: 'No market source yet; the market is off.',
+  marketSourcesSaved: 'Market sources saved.',
 
   previewTitle: 'Preview',
   existsWarn: 'A skill with this name already exists. Installing overwrites it (written to a temp directory first, swapped in only when complete).',
