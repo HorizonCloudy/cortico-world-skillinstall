@@ -103,6 +103,8 @@ Cortico World 扩展，`kind=world`，`api=6`。与 `cortico-world-skillhub` 解
 
 `autoScan`（默认开）会在 `start()` 时扫一次，把「启用 N · 停用 M · 未纳管 K」写进环境提示词；关掉就写「未扫描」。扫描本身只读。
 
+扫描得到的**已启用技能名**会以紧凑列表进环境提示词（`{{skillinstall.skills}}`：默认最多 12 个、单个 24 字，超出标「…共 N 个」）——只给名字不给描述，随扫描与每次安装 / 卸载 / 启停 / 纳管 / 批量操作刷新，模型据此知道有哪些 skill 可用。
+
 ## 安全边界
 
 1. **默认不能写。** `worlds.skillinstall.allowModelWrite` 缺省 `false`，模型只能预览；装不装由用户决定。

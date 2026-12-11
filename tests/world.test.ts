@@ -340,6 +340,32 @@ describe('技能管理器 面板数据面', () => {
     const { world: noScan } = makeWorld({ autoScan: false });
     await noScan.start(new FakeHost());
     expect(noScan.envPromptVars()['skillinstall.scan']).toBe('未扫描');
+    expect(noScan.envPromptVars()['skillinstall.skills']).toBe('未扫描');
+  });
+
+  it('技能名前缀列表进环境提示词，随写操作刷新', async () => {
+    const { world, deps } = makeWorld({ allowModelWrite: true });
+    deps.files.set(norm('C:/deploy/skills/extra/SKILL.md'), '# extra');
+    await world.start(new FakeHost());
+    expect(world.envPromptVars()['skillinstall.skills']).toBe('extra');
+
+    await tool(world, 'skillinstall_install')(GIT_ARGS, CALL);
+    expect(world.envPromptVars()['skillinstall.skills']).toBe('extra, pdf');
+
+    // 停用后不再出现在可用前缀里。
+    await world.invoke('manage', 'toggle', [{ name: 'pdf', enabled: false }]);
+    expect(world.envPromptVars()['skillinstall.skills']).toBe('extra');
+  });
+
+  it('技能太多时只给前若干个并标总数，不随安装数线性膨胀', async () => {
+    const { world, deps } = makeWorld();
+    for (let i = 0; i < 20; i += 1) {
+      deps.files.set(norm(`C:/deploy/skills/s${String(i).padStart(2, '0')}/SKILL.md`), '# x');
+    }
+    await world.start(new FakeHost());
+    const text = world.envPromptVars()['skillinstall.skills'];
+    expect(text).toContain('…共 20 个');
+    expect(text.split('…共')[0]?.split(',').length).toBe(12);
   });
 
   it('参数形状不对直接报错，未知面板与方法也报错', async () => {

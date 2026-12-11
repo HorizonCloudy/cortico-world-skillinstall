@@ -30,6 +30,8 @@ const KNOWN_ENV_KEYS = new Set([
   'skillinstall.experiencePrune',
   // v0.8.0 市场：只回开关状态与主机名，不含市场正文。
   'skillinstall.market',
+  // v0.8.0 技能名前缀：有上限的短列表，不含描述或正文。
+  'skillinstall.skills',
 ]);
 
 describe('ENV_PROMPT.md 报错 → 下一步精简索引（v0.7.0 · 红阶段）', () => {

@@ -82,6 +82,9 @@ const SOURCE_PROPS = {
 /** 市场搜索缓存的 TTL 与容量上限。 */
 const MARKET_CACHE_TTL_MS = 5 * 60 * 1000;
 const MARKET_CACHE_MAX = 8;
+/** 环境提示词里技能名列表的预算：最多几个、单个最长多少字。技能多时只给前缀，宁可截断也不膨胀 system。 */
+const MAX_PROMPT_SKILLS = 12;
+const MAX_PROMPT_SKILL_NAME = 24;
 
 /** 经验条目的四种形态，工具参数与 handler 校验共用这一份。 */
 const EXPERIENCE_KINDS = ['source', 'audit', 'failure', 'tip'] as const;
@@ -353,6 +356,8 @@ export class SkillinstallWorld implements World {
   private installedCount = 0;
   /** 同上：扫描结果的一行摘要，避免同步接口里碰盘。 */
   private scanSummary = '未扫描';
+  /** 同上：已启用技能名（前缀）的紧凑列表，随每次扫描/写操作刷新。 */
+  private skillNamesText = '未扫描';
   /** 同上：活跃经验条目的计数（正文永不进 system，契约必改3）。 */
   private experienceCount = 0;
   /** 同上：待净化候选数（口径不含 R1，因 R1 依赖现场纳管技能名，读盘缓存无法判定）。 */
@@ -386,6 +391,8 @@ export class SkillinstallWorld implements World {
       'skillinstall.installed': `${this.installedCount} 个已装`,
       'skillinstall.sources': cfg.allowLocalImport ? 'git / url / local（本机导入已开）' : 'git / url（本机导入关）',
       'skillinstall.scan': this.scanSummary,
+      // 已启用技能名（前缀）：短列表，供模型知道有哪些 skill 可用；正文/描述一律不进 system。
+      'skillinstall.skills': this.skillNamesText,
       // 契约必改3：任何开关状态下都只回计数（^\d+ 条$），正文永不进 system。
       'skillinstall.experience': `${this.experienceCount} 条`,
       // 契约必改2：只回计数（^\d+ 待净化$），口径不含 R1，正文永不进 system。
@@ -458,6 +465,10 @@ export class SkillinstallWorld implements World {
             { name: 'skillinstall.installed', description: '已装 skill 数量。' },
             { name: 'skillinstall.sources', description: '当前允许的来源形状。' },
             { name: 'skillinstall.scan', description: '技能目录扫描摘要：启用/停用/未纳管数量。' },
+            {
+              name: 'skillinstall.skills',
+              description: '已启用技能名的紧凑列表（有数量与长度上限，只有名字，不含描述或正文）。',
+            },
             { name: 'skillinstall.experience', description: '活跃经验条数（只有计数，正文不进 system）。' },
             {
               name: 'skillinstall.experiencePrune',
@@ -598,7 +609,7 @@ export class SkillinstallWorld implements World {
       // 面板在覆盖前已经弹过一次确认（文案里写明同名会覆盖）。
       reinstall: true,
     });
-    await this.refreshCount();
+    await this.afterWrite();
     const head = `已安装 ${result.preview.name}（${sourceLabel(result.preview.source)}）：${result.written} 个文件，${result.bytes} 字节 → ${result.preview.targetDir}`;
     await this.emit('skillinstall.installed', head, 'flush');
 
@@ -619,7 +630,7 @@ export class SkillinstallWorld implements World {
     if (!name) throw new Error('name 必填。');
 
     const result = await removeSkill(this.installContext(), name);
-    await this.refreshCount();
+    await this.afterWrite();
     if (result.removed) await this.emit('skillinstall.installed', `已卸载 ${name}`, 'flush');
 
     return {
@@ -634,7 +645,7 @@ export class SkillinstallWorld implements World {
 
   private async panelScan(): Promise<ScanView> {
     const view = await this.scanView();
-    this.scanSummary = summarizeScan(view);
+    this.applyScan(view);
     return view;
   }
 
@@ -646,7 +657,7 @@ export class SkillinstallWorld implements World {
 
     const result = await adoptSkill(this.installContext(), name);
     if ('error' in result) throw new Error(result.error);
-    await this.refreshCount();
+    await this.afterWrite();
     await this.emit('skillinstall.installed', `已纳管 ${name}（${result.files} 个文件）`, 'flush');
 
     return {
@@ -669,7 +680,7 @@ export class SkillinstallWorld implements World {
     if (!result.moved && result.reason && !/已经是这个状态|只更新了清单/.test(result.reason)) {
       throw new Error(result.reason);
     }
-    await this.refreshCount();
+    await this.afterWrite();
     if (result.moved) {
       await this.emit('skillinstall.installed', `${enabled ? '已启用' : '已停用'} ${name}`, 'flush');
     }
@@ -691,7 +702,7 @@ export class SkillinstallWorld implements World {
     if (norm.error) throw new Error(norm.error);
 
     const result = await runBulk(this.installContext(), args.action, norm.names);
-    await this.refreshCount();
+    await this.afterWrite();
     const head = summarizeBulk(result).split('\n')[0] ?? '';
     if (result.ok > 0) await this.emit('skillinstall.installed', head, 'flush');
     else await this.emit('skillinstall.failed', head, 'piggyback');
@@ -862,7 +873,7 @@ export class SkillinstallWorld implements World {
         ...this.fetchOpts(ctx.signal),
         reinstall: args.reinstall === true,
       });
-      await this.refreshCount();
+      await this.afterWrite();
       const { preview } = result;
       const head = `已安装 ${preview.name}（${sourceLabel(preview.source)}）：${result.written} 个文件，${result.bytes} 字节 → ${preview.targetDir}`;
       const tail = preview.audit.length > 0 ? `。安全标记 ${preview.audit.length} 处，详见预览` : '';
@@ -896,7 +907,7 @@ export class SkillinstallWorld implements World {
     if (!name) return 'name 必填。';
     const result = await removeSkill(this.installContext(), name);
     if (!result.removed) return `没有卸载：${result.reason ?? '未知原因'}`;
-    await this.refreshCount();
+    await this.afterWrite();
     const pruned = result.pruned ? `（回收站按保留策略清掉 ${result.pruned} 份旧记录）` : '';
     const message = result.trash ? `已卸载 ${name}，文件移到回收站：${result.trash}${pruned}` : `已卸载 ${name}（${result.reason}）${pruned}`;
     await this.emit('skillinstall.installed', `已卸载 ${name}${result.trash ? '，文件已进回收站' : ''}${pruned}`, 'flush');
@@ -906,7 +917,7 @@ export class SkillinstallWorld implements World {
   private async scanTool(): Promise<string> {
     try {
       const view = await this.scanView();
-      this.scanSummary = summarizeScan(view);
+      this.applyScan(view);
       const lines = [
         `扫描：${view.targetRoot}`,
         `启用 ${view.enabled} · 停用 ${view.disabled} · 未纳管 ${view.unmanaged}`,
@@ -938,7 +949,7 @@ export class SkillinstallWorld implements World {
     try {
       const result = await adoptSkill(this.installContext(), name);
       if ('error' in result) return `纳管失败：${result.error}`;
-      await this.refreshCount();
+      await this.afterWrite();
       await this.emit('skillinstall.installed', `已纳管 ${name}`, 'flush');
       return `已纳管 ${name}：${result.files} 个文件，${result.bytes} 字节，当前${result.entry.disabled ? '停用' : '启用'}。之后可用 skillinstall_toggle 启停。`;
     } catch (error) {
@@ -956,7 +967,7 @@ export class SkillinstallWorld implements World {
     try {
       const result = await setSkillEnabled(this.installContext(), name, args.enabled);
       if (!result.moved) return `没有改动：${result.reason ?? '未知原因'}`;
-      await this.refreshCount();
+      await this.afterWrite();
       await this.emit('skillinstall.installed', `${result.enabled ? '已启用' : '已停用'} ${name}`, 'flush');
       return `已${result.enabled ? '启用' : '停用'} ${name}：目录已挪到${result.enabled ? '技能目录' : ` ${DISABLED_DIR}/ `}，内容未删。`;
     } catch (error) {
@@ -974,8 +985,7 @@ export class SkillinstallWorld implements World {
 
     try {
       const result = await runBulk(this.installContext(), args.action, norm.names);
-      await this.refreshCount();
-      await this.rescan();
+      await this.afterWrite();
       const head = summarizeBulk(result).split('\n')[0] ?? '';
       if (result.ok > 0) await this.emit('skillinstall.installed', head, 'flush');
       else await this.emit('skillinstall.failed', head, 'piggyback');
@@ -1185,10 +1195,23 @@ export class SkillinstallWorld implements World {
 
   private async rescan(): Promise<void> {
     try {
-      this.scanSummary = summarizeScan(await this.scanView());
+      this.applyScan(await this.scanView());
     } catch {
       this.scanSummary = '扫描失败';
+      this.skillNamesText = '扫描失败';
     }
+  }
+
+  /** 扫描结果的唯一落点：摘要与技能名前缀列表一起更新，别让两处各自漂移。 */
+  private applyScan(view: ScanView): void {
+    this.scanSummary = summarizeScan(view);
+    this.skillNamesText = summarizeSkillNames(view.items.filter((item) => !item.disabled).map((item) => item.name));
+  }
+
+  /** 每次写操作之后：刷新计数与技能名列表（一次有界扫描）。 */
+  private async afterWrite(): Promise<void> {
+    await this.refreshCount();
+    await this.rescan();
   }
 
   // —— 小工具 ——
@@ -1333,4 +1356,17 @@ function summarizeScan(view: ScanView): string {
   const parts = [`启用 ${view.enabled}`, `停用 ${view.disabled}`, `未纳管 ${view.unmanaged}`];
   if (view.missing.length > 0) parts.push(`清单残留 ${view.missing.length}`);
   return parts.join(' · ');
+}
+
+/**
+ * 技能名前缀列表进环境提示词：只给已启用的名字，有数量与长度上限。
+ * 技能多时宁可截断并标总数，也不让 system 前缀随安装数线性膨胀。
+ */
+function summarizeSkillNames(names: readonly string[]): string {
+  if (names.length === 0) return '无';
+  const shown = names
+    .slice(0, MAX_PROMPT_SKILLS)
+    .map((name) => (name.length > MAX_PROMPT_SKILL_NAME ? `${name.slice(0, MAX_PROMPT_SKILL_NAME)}…` : name));
+  const more = names.length > MAX_PROMPT_SKILLS ? ` …共 ${names.length} 个` : '';
+  return shown.join(', ') + more;
 }

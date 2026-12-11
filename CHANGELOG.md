@@ -7,8 +7,9 @@
 - **多源列表**：新配置 `worlds.skillinstall.marketSources`（逗号/换行分隔的基址列表，默认 `https://skills.sh`，`x-hot`，空=关闭）：只收 https，拒账号/查询/片段；`allowedHosts` 非空时每个主机都必须在白名单内，每次请求现读配置。搜索跨全部源合并去重（单源失败不影响其余，失败源回自己的缓存并标 stale）；安装按列表顺序回退，溯源记实际取到内容的源。面板「市场源」栏可增删多组源并保存，市场结果表高度放宽到 `50vh`。
 - **安全与边界**：id 恰三段并逐段校验（owner/repo 限 GitHub 名字形、slug 复用 SAFE_NAME，拒 `..` `%` `\` `?` `#` 盘符 UNC 控制字符），URL 用 `new URL` + 逐段 encode；下载体每个文件路径在预览前就过 `assertSafeRelPath`；搜索响应 ≤512 KiB、最多处理 500 条，下载响应 ≤4 MiB 流式读取，文件数与体积取 `maxFiles`/`maxBytes` 与硬上限的较小值，超限整单拒绝；搜索缓存只在内存（键=基址+词+条数，TTL 5 分钟，≤8 条，只存裁剪字段），失败回 stale 结果或人话错误。清单 `parseSource` 接受 market 并保留 `id`/`marketBase`/`marketHash`，未知 kind 原样保留不静默丢；`hash` 记为 `marketHash`：不透明指纹，**非完整性证明**。降级回 0.7.x 会丢市场清单条目，文件仍在磁盘，可 scan/adopt 找回。
 - **已知偏差（记录在案）**：`allowedHosts` 对 url 来源仍是 `create()` 时闭包捕获，热改不生效（既有行为，本版未改）；市场侧每次现读配置，两者行为不同，要完全一致需重启。市场下载 4 MiB 硬上限独立于 `maxBytes`。
+- **技能前缀进提示词**：环境提示词新增 `{{skillinstall.skills}}`：已启用 skill 的名字列表（最多 12 个、单个 24 字，超出标「…共 N 个」），随扫描与每次安装/卸载/启停/纳管/批量操作刷新；只有名字，不含描述或正文，技能越多越早截断。
 - **市场 API 非契约**：skills.sh 兼容端点是公开 HTTP 面，不是 Cortico 承诺的接口；适配层隔离字段，失败降级不阻断手输来源。
-- **验证**：测试 181 → 207 条（市场适配、id 校验、路径前置校验、响应上限、清单往返、未知 kind 保留、World 接线、stale 降级、面板管道）；`pnpm typecheck`、`pnpm build:webui` 通过；describe.json 由 Cortico 检出重生成。
+- **验证**：测试 181 → 213 条（市场适配、id 校验、路径前置校验、响应上限、清单往返、未知 kind 保留、World 接线、stale 降级、面板管道）；`pnpm typecheck`、`pnpm build:webui` 通过；describe.json 由 Cortico 检出重生成。
 
 ## 0.7.1
 
